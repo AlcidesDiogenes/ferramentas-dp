@@ -12,7 +12,7 @@ Este projeto é um exemplo de **desenvolvimento assistido por IA**. Todo o códi
 - **Arquitetura:** Design System próprio focado em usabilidade profissional.
 
 ## 📂 Funcionalidades Principais
-- **Sistemas (Domínio & TOTVS / Protheus):** Hub unificado de integrações e utilitários para sistemas de folha e ERP, reunindo as ferramentas do sistema Domínio (afastamentos, programação de férias, importação TXT e análise de XML) e o espaço dedicado ao TOTVS / Protheus.
+- **Sistemas (Domínio & TOTVS / Protheus):** Hub unificado de integrações e utilitários para sistemas de folha e ERP, reunindo as ferramentas do sistema Domínio (afastamentos, programação de férias, importação TXT e análise de XML) e a **Análise de Fechamento** do TOTVS / Protheus (consolidação de encargos/GPS por Centro de Custo).
 - **Gestão de Jornada:** Importação de planilhas, cálculo automático de horas extras, adicionais noturnos e apuração de folgas.
 - **Simuladores de Cálculos:** Ferramentas para cálculos de Pró-labore, INSS e IRRF.
 - **Auditoria:** Mapeamento de afastamentos e análise de passivos fiscais via PDF.

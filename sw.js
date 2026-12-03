@@ -1,7 +1,7 @@
 // sw.js - Service Worker para Ferramentas DP (PWA Offline)
-// Versão incrementada: Hub Sistemas e espaço TOTVS / Protheus.
-const CACHE_NAME = 'ferramentas-dp-v1.0.15';
-const DYNAMIC_CACHE = 'ferramentas-dp-dynamic-v1.0.15';
+// Versão incrementada: Análise de Fechamento (TOTVS / Protheus).
+const CACHE_NAME = 'ferramentas-dp-v1.0.16';
+const DYNAMIC_CACHE = 'ferramentas-dp-dynamic-v1.0.16';
 
 const PRECACHE_ASSETS = [
   '/',
@@ -60,6 +60,9 @@ const PRECACHE_ASSETS = [
   '/pages/simuladores/rescisao.html',
   '/pages/sistemas/hub.html',
   '/pages/totvs/hub.html',
+  '/pages/totvs/analise-fechamento.html',
+  '/js/totvs/analise-fechamento-parser.js',
+  '/js/totvs/analise-fechamento.js',
   '/pages/simuladores/hub.html',
   '/pages/simuladores/custo-funcionario.html',
   '/pages/consultas.html',

@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Análise de Fechamento (TOTVS / Protheus) - Ferramentas DP</title>
+
+    <link rel="stylesheet" href="../../css/style.css">
+
+    <script>if(localStorage.getItem("menuRetraido") === "true") document.documentElement.classList.add("menu-fechado");</script>
+
+    <script src="../../js/head-manager.js"></script>
+</head>
+
+<body class="preload">
+
+    <div id="sidebar-placeholder"></div>
+
+    <main class="main-content">
+        <header class="main-header">
+            <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px;">
+                <div>
+                    <h1>Análise de Fechamento (TOTVS / Protheus)</h1>
+                    <p class="subtitle">Importe o relatório de encargos/GPS por Centro de Custo para consolidar os totais gerais da folha</p>
+                </div>
+                <a href="hub.html" class="btn-action btn-secondary">Voltar para TOTVS / Protheus</a>
+            </div>
+        </header>
+
+        <section class="module-card">
+            <h3>Importação do Relatório de Fechamento</h3>
+            <p class="subtitle">Selecione a planilha ou CSV exportado do TOTVS Protheus (.csv, .xls ou .xlsx)</p>
+
+            <div class="upload-zone" id="upload-zone-fechamento" data-accept=".csv,.xls,.xlsx" data-title="Importar Relatório TOTVS / Protheus" data-desc="Arraste e solte o arquivo CSV ou Excel com os encargos por Centro de Custo">
+                <input type="file" id="file-input-fechamento" accept=".csv, .xls, .xlsx" class="input-file-hidden">
+                <label for="file-input-fechamento" class="btn-action">
+                    <svg
+                        class="lucide lucide-folder"
+                        xmlns="http://www.w3.org/2000/svg" width="1.2em" height="1.2em" style="vertical-align: middle;"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        aria-hidden="true"
+                    >
+                        <path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" />
+                    </svg>
+                    Selecionar Planilha
+                </label>
+            </div>
+
+            <div class="import-status-container" id="import-status-fechamento" style="display: none; margin-top: 15px;">
+                <h4>Arquivo Carregado:</h4>
+                <ul id="lista-arquivos-fechamento" class="file-status-list"></ul>
+            </div>
+        </section>
+
+        <section id="meta-fechamento" class="module-card" style="display: none; text-align: left;">
+            <div style="display: flex; flex-wrap: wrap; gap: 20px; align-items: center; justify-content: space-between;">
+                <div style="display: flex; flex-wrap: wrap; gap: 20px;">
+                    <span><strong>Filial:</strong> <span id="meta-filial">-</span></span>
+                    <span><strong>Dt. Ref.:</strong> <span id="meta-dtref">-</span></span>
+                    <span><strong>Emissão:</strong> <span id="meta-emissao">-</span></span>
+                    <span><strong>Centros de Custo:</strong> <span id="meta-qtd-cc">0</span></span>
+                </div>
+                <div style="display: flex; flex-wrap: wrap; gap: 10px;">
+                    <button id="btn-copiar-totais" type="button" class="btn-action btn-secondary">Copiar Totais</button>
+                    <button id="btn-exportar-excel" type="button" class="btn-action btn-excel">Baixar em Planilha (.xlsx)</button>
+                </div>
+            </div>
+        </section>
+
+        <section id="resumo-totais-section" class="module-card" style="display: none; text-align: left;">
+            <h3 style="margin-bottom: 6px;">Totais Gerais Consolidados</h3>
+            <p class="subtitle" style="margin-bottom: 18px;">Soma exata de todos os Centros de Custo identificados no arquivo</p>
+            <div id="totais-kpi-grid" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(185px, 1fr)); gap: 12px;"></div>
+        </section>
+
+        <section id="detalhe-cc-section" class="module-card" style="display: none; text-align: left;">
+            <div style="display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; margin-bottom: 15px;">
+                <div>
+                    <h3 style="margin-bottom: 4px;">Detalhamento por Centro de Custo</h3>
+                    <p class="subtitle" style="margin: 0;">Valores extraídos da linha de Total dos Encargos de cada Centro de Custo</p>
+                </div>
+                <div class="filter-container" style="min-width: 260px;">
+                    <input type="text" id="filtro-cc" placeholder="Filtrar por código ou descrição..." aria-label="Filtrar centros de custo">
+                </div>
+            </div>
+
+            <div class="table-responsive">
+                <table class="data-table" id="tabela-fechamento">
+                    <thead>
+                        <tr id="tabela-fechamento-head"></tr>
+                    </thead>
+                    <tbody id="tabela-fechamento-body"></tbody>
+                    <tfoot id="tabela-fechamento-foot"></tfoot>
+                </table>
+            </div>
+        </section>
+    </main>
+
+    <script src="../../js/loader.js" defer></script>
+    <script src="../../js/totvs/analise-fechamento-parser.js" defer></script>
+    <script src="../../js/totvs/analise-fechamento.js" defer></script>
+</body>
+
+</html>

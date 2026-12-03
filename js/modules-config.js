@@ -30,6 +30,13 @@ window.MODULES_CONFIG = [
         roleRequired: "public"
     },
     {
+        id: "totvs-analise-fechamento",
+        title: "Análise de Fechamento",
+        path: "analise-fechamento.html",
+        accessible: true,
+        roleRequired: "public"
+    },
+    {
         id: "analise-fiscal",
         title: "Análise de Situação Fiscal",
         path: "pages/analise-fiscal.html",
