@@ -211,7 +211,29 @@ document.addEventListener('DOMContentLoaded', () => {
         });
         table.appendChild(tbody);
 
-        if (linhaTotal) {
+        if (Array.isArray(linhaTotal)) {
+            const tfoot = document.createElement('tfoot');
+            linhaTotal.forEach((lt) => {
+                const trFoot = document.createElement('tr');
+                trFoot.style.fontWeight = '700';
+                trFoot.style.backgroundColor = 'var(--cor-card-subtle-bg, #f8fafc)';
+
+                const tdLabel = document.createElement('td');
+                tdLabel.textContent = lt.label;
+                const tdTotal = document.createElement('td');
+                tdTotal.textContent = formatarMoeda(lt.valor);
+                tdTotal.style.textAlign = 'right';
+                tdTotal.style.fontVariantNumeric = 'tabular-nums';
+                if (lt.destaque) {
+                    tdTotal.style.color = 'var(--cor-destaque, #2563eb)';
+                }
+
+                trFoot.appendChild(tdLabel);
+                trFoot.appendChild(tdTotal);
+                tfoot.appendChild(trFoot);
+            });
+            table.appendChild(tfoot);
+        } else if (linhaTotal) {
             const tfoot = document.createElement('tfoot');
             const trFoot = document.createElement('tr');
             trFoot.style.fontWeight = '700';
@@ -239,19 +261,26 @@ document.addEventListener('DOMContentLoaded', () => {
     function renderizarResumoGps(resultado) {
         kpiGrid.innerHTML = '';
         kpiGrid.style.display = 'grid';
-        kpiGrid.style.gridTemplateColumns = 'repeat(auto-fit, minmax(280px, 1fr))';
+        kpiGrid.style.gridTemplateColumns = 'repeat(auto-fit, minmax(260px, 1fr))';
         kpiGrid.style.gap = '20px';
         kpiGrid.style.alignItems = 'start';
 
         const bases = resultado.colunas.filter((c) => c.grupo === 'base');
         const encargos = resultado.colunas.filter((c) => c.grupo === 'encargo');
+        const abatimentos = resultado.colunas.filter((c) => c.grupo === 'abatimento');
 
         kpiGrid.appendChild(criarTabelaResumo('Bases', bases, resultado.totaisGerais));
         kpiGrid.appendChild(
             criarTabelaResumo('Encargos', encargos, resultado.totaisGerais, {
-                label: 'Total de Encargos',
-                valor: resultado.totalEncargos || 0
+                label: 'Subtotal Encargos',
+                valor: resultado.totalEncargosBruto || 0
             })
+        );
+        kpiGrid.appendChild(
+            criarTabelaResumo('Abatimentos (Deduções)', abatimentos, resultado.totaisGerais, [
+                { label: 'Total de Abatimentos', valor: resultado.totalAbatimentos || 0, destaque: false },
+                { label: 'Total Líquido (Encargos - Abatimentos)', valor: resultado.totalEncargos || 0, destaque: true }
+            ])
         );
     }
 

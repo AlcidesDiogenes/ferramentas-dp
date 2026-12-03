@@ -104,9 +104,12 @@
             aoa.push(['2. RESUMO CONSOLIDADO — ENCARGOS / GPS (PROTHEUS)']);
             aoa.push(['Grupo', 'Descrição', 'Total (R$)']);
             gps.colunas.forEach((c) => {
-                aoa.push([c.grupo === 'base' ? 'Bases' : 'Encargos', c.label, gps.totaisGerais[c.key] || 0]);
+                const grupoLabel = c.grupo === 'base' ? 'Bases' : (c.grupo === 'abatimento' ? 'Abatimentos' : 'Encargos');
+                aoa.push([grupoLabel, c.label, gps.totaisGerais[c.key] || 0]);
             });
-            aoa.push(['Encargos', 'Total de Encargos', gps.totalEncargos || 0]);
+            aoa.push(['Encargos', 'Subtotal Encargos', gps.totalEncargosBruto || 0]);
+            aoa.push(['Abatimentos', '(-) Total de Abatimentos', -(gps.totalAbatimentos || 0)]);
+            aoa.push(['Líquido', 'Total Líquido (Encargos - Abatimentos)', gps.totalEncargos || 0]);
             aoa.push([]);
         }
 
@@ -328,11 +331,12 @@
             }
         }
 
-        // 2. Resumo GPS (Bases e Encargos lado a lado)
+        // 2. Resumo GPS (Bases, Encargos e Abatimentos lado a lado)
         if (gps && gps.valido) {
             content.push({ text: '2. Resumo Consolidado — Encargos / GPS (Protheus)', style: 'secao' });
             const bases = gps.colunas.filter((c) => c.grupo === 'base');
             const encargos = gps.colunas.filter((c) => c.grupo === 'encargo');
+            const abatimentos = gps.colunas.filter((c) => c.grupo === 'abatimento');
 
             const bodyBases = [
                 [{ text: 'Bases', style: 'th' }, { text: 'Total (R$)', style: 'th', alignment: 'right' }],
@@ -342,14 +346,23 @@
             const bodyEncargos = [
                 [{ text: 'Encargos', style: 'th' }, { text: 'Total (R$)', style: 'th', alignment: 'right' }],
                 ...encargos.map((c) => [{ text: c.label, fontSize: 8.5 }, { text: formatarMoeda(gps.totaisGerais[c.key] || 0), fontSize: 8.5, alignment: 'right' }]),
-                [{ text: 'Total de Encargos', bold: true, fontSize: 8.5 }, { text: formatarMoeda(gps.totalEncargos || 0), bold: true, fontSize: 8.5, alignment: 'right' }]
+                [{ text: 'Subtotal Encargos', bold: true, fontSize: 8.5 }, { text: formatarMoeda(gps.totalEncargosBruto || 0), bold: true, fontSize: 8.5, alignment: 'right' }]
+            ];
+
+            const bodyAbatimentos = [
+                [{ text: 'Abatimentos', style: 'th' }, { text: 'Total (R$)', style: 'th', alignment: 'right' }],
+                ...abatimentos.map((c) => [{ text: c.label, fontSize: 8.5 }, { text: formatarMoeda(gps.totaisGerais[c.key] || 0), fontSize: 8.5, alignment: 'right' }]),
+                [{ text: 'Total Abatimentos', bold: true, fontSize: 8.5 }, { text: formatarMoeda(gps.totalAbatimentos || 0), bold: true, fontSize: 8.5, alignment: 'right' }],
+                [{ text: 'Total Líquido', bold: true, fontSize: 8.5 }, { text: formatarMoeda(gps.totalEncargos || 0), bold: true, fontSize: 8.5, alignment: 'right' }]
             ];
 
             content.push({
                 columns: [
-                    { width: '48%', table: { headerRows: 1, widths: ['*', 85], body: bodyBases }, layout: 'lightHorizontalLines' },
-                    { width: '4%', text: '' },
-                    { width: '48%', table: { headerRows: 1, widths: ['*', 85], body: bodyEncargos }, layout: 'lightHorizontalLines' }
+                    { width: '31%', table: { headerRows: 1, widths: ['*', 75], body: bodyBases }, layout: 'lightHorizontalLines' },
+                    { width: '3%', text: '' },
+                    { width: '32%', table: { headerRows: 1, widths: ['*', 75], body: bodyEncargos }, layout: 'lightHorizontalLines' },
+                    { width: '3%', text: '' },
+                    { width: '31%', table: { headerRows: 1, widths: ['*', 75], body: bodyAbatimentos }, layout: 'lightHorizontalLines' }
                 ],
                 margin: [0, 0, 0, 14]
             });

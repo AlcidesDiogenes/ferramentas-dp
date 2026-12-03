@@ -22,8 +22,8 @@
         { key: 'empresa', label: 'Empresa', grupo: 'encargo', aliases: ['empresa'] },
         { key: 'acTrab', label: 'Ac.Trab.', grupo: 'encargo', aliases: ['ac.trab.', 'ac.trab', 'ac trab', 'actrab'] },
         { key: 'tercei', label: 'Tercei.', grupo: 'encargo', aliases: ['tercei.', 'tercei', 'terceiros'] },
-        { key: 'matern', label: 'Matern.', grupo: 'encargo', aliases: ['matern.', 'matern', 'maternidade'] },
-        { key: 'salFam', label: 'Sal.Fam.', grupo: 'encargo', aliases: ['sal.fam.', 'sal.fam', 'sal fam', 'salfam'] },
+        { key: 'matern', label: 'Matern.', grupo: 'abatimento', aliases: ['matern.', 'matern', 'maternidade'] },
+        { key: 'salFam', label: 'Sal.Fam.', grupo: 'abatimento', aliases: ['sal.fam.', 'sal.fam', 'sal fam', 'salfam'] },
         { key: 'devoluc', label: 'Devoluc.', grupo: 'encargo', aliases: ['devoluc.', 'devoluc', 'devolucao'] },
         { key: 'dissid', label: 'Dissid.', grupo: 'encargo', aliases: ['dissid.', 'dissid', 'dissidio'] }
     ];
@@ -269,14 +269,22 @@
                 metadados,
                 centrosCusto: [],
                 totaisGerais: centavosParaReais(totaisCentavos),
+                totalEncargosBruto: 0,
+                totalAbatimentos: 0,
                 totalEncargos: 0,
                 colunas: COLUNAS_FECHAMENTO
             };
         }
 
-        const totalEncargosCentavos = COLUNAS_FECHAMENTO
+        const totalEncargosBrutoCentavos = COLUNAS_FECHAMENTO
             .filter((col) => col.grupo === 'encargo')
             .reduce((acc, col) => acc + (totaisCentavos[col.key] || 0), 0);
+
+        const totalAbatimentosCentavos = COLUNAS_FECHAMENTO
+            .filter((col) => col.grupo === 'abatimento')
+            .reduce((acc, col) => acc + (totaisCentavos[col.key] || 0), 0);
+
+        const totalEncargosLiquidoCentavos = totalEncargosBrutoCentavos - totalAbatimentosCentavos;
 
         return {
             valido: true,
@@ -284,7 +292,9 @@
             metadados,
             centrosCusto,
             totaisGerais: centavosParaReais(totaisCentavos),
-            totalEncargos: totalEncargosCentavos / 100,
+            totalEncargosBruto: totalEncargosBrutoCentavos / 100,
+            totalAbatimentos: totalAbatimentosCentavos / 100,
+            totalEncargos: totalEncargosLiquidoCentavos / 100,
             colunas: COLUNAS_FECHAMENTO
         };
     }
@@ -705,23 +715,17 @@
                     protheus: p.tercei || 0,
                     dctfweb: d.tercei || 0,
                     sempreExibir: true,
-                    compoeTotal: true
+                    compoeTotal: true,
+                    sinal: 1
                 },
                 {
-                    key: 'salFam',
-                    label: 'Sal.Fam. × Dedução Salário-Família',
-                    protheus: p.salFam || 0,
-                    dctfweb: d.salFam || 0,
+                    key: 'deducoes',
+                    label: '(-) Abatimentos (Matern. + Sal.Fam.)',
+                    protheus: (p.matern || 0) + (p.salFam || 0),
+                    dctfweb: (d.matern || 0) + (d.salFam || 0),
                     sempreExibir: false,
-                    compoeTotal: false
-                },
-                {
-                    key: 'matern',
-                    label: 'Matern. × Dedução Salário-Maternidade',
-                    protheus: p.matern || 0,
-                    dctfweb: d.matern || 0,
-                    sempreExibir: false,
-                    compoeTotal: false
+                    compoeTotal: true,
+                    sinal: -1
                 }
             ];
 
@@ -735,8 +739,9 @@
                 }
 
                 if (r.compoeTotal) {
-                    totalProtheusCentavos += pCent;
-                    totalDctfwebCentavos += dCent;
+                    const multiplicador = r.sinal || 1;
+                    totalProtheusCentavos += pCent * multiplicador;
+                    totalDctfwebCentavos += dCent * multiplicador;
                 }
 
                 const status = difCent === 0 ? 'Igual' : 'Divergente';
@@ -745,9 +750,10 @@
                 itens.push({
                     key: r.key,
                     label: r.label,
-                    protheus: pCent / 100,
-                    dctfweb: dCent / 100,
+                    protheus: (pCent * (r.sinal || 1)) / 100,
+                    dctfweb: (dCent * (r.sinal || 1)) / 100,
                     diferenca: difCent / 100,
+                    isAbatimento: r.sinal === -1,
                     status
                 });
             }

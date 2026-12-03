@@ -210,3 +210,44 @@ RP,140099,VENDAS (VP),000004,COLABORADOR TESTE 4,8748.91,1392.94,0,0,0,0,0,0,0,0
     assert.equal(cruzamentoSoDirf.totalDctfweb, 7617.35);
     assert.equal(cruzamentoSoDirf.diferencaTotal, 0);
 });
+
+test('cruzarProtheusDctfweb abate Matern. e Sal.Fam. do total (conferência real)', () => {
+    const gpsMock = {
+        valido: true,
+        totaisGerais: {
+            desInss: 59981.02,
+            empresa: 127693.26,
+            autPro20: 0,
+            acTrab: 8082.05,
+            tercei: 36937.05,
+            matern: 3967.92,
+            salFam: 837.49
+        }
+    };
+    const dirfMock = {
+        valido: true,
+        totais: { totBase: 0, totIr: 17981.94 }
+    };
+    const dctfMock = {
+        valido: true,
+        resumo: {
+            desInss: 59981.02,
+            empresa: 127693.24,
+            autPro20: 0,
+            acTrab: 8081.75,
+            tercei: 36936.86,
+            matern: 3967.92,
+            salFam: 837.49,
+            irrf: 17981.94
+        }
+    };
+
+    const cruz = cruzarProtheusDctfweb(gpsMock, dctfMock, dirfMock);
+    assert.equal(cruz.totalProtheus, 245869.91);
+    assert.equal(cruz.totalDctfweb, 245869.40);
+    assert.equal(cruz.diferencaTotal, -0.51);
+    const ded = cruz.itens.find((i) => i.key === 'deducoes');
+    assert.equal(ded.protheus, -4805.41);
+    assert.equal(ded.dctfweb, -4805.41);
+    assert.equal(ded.status, 'Igual');
+});
