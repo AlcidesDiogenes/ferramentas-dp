@@ -1,7 +1,7 @@
 // sw.js - Service Worker para Ferramentas DP (PWA Offline)
-// Versão incrementada: Análise de Fechamento (composição detalhada da guia INSS+IRRF).
-const CACHE_NAME = 'ferramentas-dp-v1.0.28';
-const DYNAMIC_CACHE = 'ferramentas-dp-dynamic-v1.0.28';
+// Versão incrementada: Análise de Fechamento (corrige exibição do Consolidado da Guia sem DCTFWeb).
+const CACHE_NAME = 'ferramentas-dp-v1.0.29';
+const DYNAMIC_CACHE = 'ferramentas-dp-dynamic-v1.0.29';
 
 const PRECACHE_ASSETS = [
   '/',

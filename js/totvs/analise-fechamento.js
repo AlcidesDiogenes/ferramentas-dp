@@ -549,8 +549,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const temDctf = Boolean(ultimoResultadoDctfweb && ultimoResultadoDctfweb.valido);
 
         if (!temDctf || (!temGps && !temDirf)) {
-            guiaConsolidadaSection.style.display = 'none';
-        cruzamentoSection.style.display = 'none';
+            cruzamentoSection.style.display = 'none';
             ultimoCruzamento = null;
             return;
         }
