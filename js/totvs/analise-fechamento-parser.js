@@ -14,18 +14,18 @@
     'use strict';
 
     const COLUNAS_FECHAMENTO = [
-        { key: 'salCAte', label: 'Sal.C.Ate', aliases: ['sal.c.ate', 'sal c ate', 'salcate'] },
-        { key: 'salCAci', label: 'Sal.C.Aci.', aliases: ['sal.c.aci.', 'sal.c.aci', 'sal c aci', 'salcaci'] },
-        { key: 'autPro', label: 'Aut/Pro', aliases: ['aut/pro', 'autpro'] },
-        { key: 'autPro20', label: 'Aut/Pro 20%', aliases: ['aut/pro 20%', 'aut/pro20%', 'autpro 20%'] },
-        { key: 'desInss', label: 'Des.INSS', aliases: ['des.inss', 'des inss', 'desinss'] },
-        { key: 'empresa', label: 'Empresa', aliases: ['empresa'] },
-        { key: 'acTrab', label: 'Ac.Trab.', aliases: ['ac.trab.', 'ac.trab', 'ac trab', 'actrab'] },
-        { key: 'tercei', label: 'Tercei.', aliases: ['tercei.', 'tercei', 'terceiros'] },
-        { key: 'matern', label: 'Matern.', aliases: ['matern.', 'matern', 'maternidade'] },
-        { key: 'salFam', label: 'Sal.Fam.', aliases: ['sal.fam.', 'sal.fam', 'sal fam', 'salfam'] },
-        { key: 'devoluc', label: 'Devoluc.', aliases: ['devoluc.', 'devoluc', 'devolucao'] },
-        { key: 'dissid', label: 'Dissid.', aliases: ['dissid.', 'dissid', 'dissidio'] }
+        { key: 'salCAte', label: 'Sal.C.Ate', grupo: 'base', aliases: ['sal.c.ate', 'sal c ate', 'salcate'] },
+        { key: 'salCAci', label: 'Sal.C.Aci.', grupo: 'base', aliases: ['sal.c.aci.', 'sal.c.aci', 'sal c aci', 'salcaci'] },
+        { key: 'autPro', label: 'Aut/Pro', grupo: 'base', aliases: ['aut/pro', 'autpro'] },
+        { key: 'autPro20', label: 'Aut/Pro 20%', grupo: 'encargo', aliases: ['aut/pro 20%', 'aut/pro20%', 'autpro 20%'] },
+        { key: 'desInss', label: 'Des.INSS', grupo: 'encargo', aliases: ['des.inss', 'des inss', 'desinss'] },
+        { key: 'empresa', label: 'Empresa', grupo: 'encargo', aliases: ['empresa'] },
+        { key: 'acTrab', label: 'Ac.Trab.', grupo: 'encargo', aliases: ['ac.trab.', 'ac.trab', 'ac trab', 'actrab'] },
+        { key: 'tercei', label: 'Tercei.', grupo: 'encargo', aliases: ['tercei.', 'tercei', 'terceiros'] },
+        { key: 'matern', label: 'Matern.', grupo: 'encargo', aliases: ['matern.', 'matern', 'maternidade'] },
+        { key: 'salFam', label: 'Sal.Fam.', grupo: 'encargo', aliases: ['sal.fam.', 'sal.fam', 'sal fam', 'salfam'] },
+        { key: 'devoluc', label: 'Devoluc.', grupo: 'encargo', aliases: ['devoluc.', 'devoluc', 'devolucao'] },
+        { key: 'dissid', label: 'Dissid.', grupo: 'encargo', aliases: ['dissid.', 'dissid', 'dissidio'] }
     ];
 
     function normalizarTexto(valor) {
@@ -269,9 +269,14 @@
                 metadados,
                 centrosCusto: [],
                 totaisGerais: centavosParaReais(totaisCentavos),
+                totalEncargos: 0,
                 colunas: COLUNAS_FECHAMENTO
             };
         }
+
+        const totalEncargosCentavos = COLUNAS_FECHAMENTO
+            .filter((col) => col.grupo === 'encargo')
+            .reduce((acc, col) => acc + (totaisCentavos[col.key] || 0), 0);
 
         return {
             valido: true,
@@ -279,6 +284,7 @@
             metadados,
             centrosCusto,
             totaisGerais: centavosParaReais(totaisCentavos),
+            totalEncargos: totalEncargosCentavos / 100,
             colunas: COLUNAS_FECHAMENTO
         };
     }

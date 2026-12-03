@@ -99,6 +99,9 @@ Total dos Encargos do Centro de Custo,,,,,,,,,,,,,,,,,,
     assert.equal(resultado.totaisGerais.salFam, 0);
     assert.equal(resultado.totaisGerais.devoluc, 0);
     assert.equal(resultado.totaisGerais.dissid, 0);
+
+    // Soma dos 9 encargos: 0 + 10074.65 + 23979.65 + 1798.49 + 6954.07 + 0 + 0 + 0 + 0 = 42806.86
+    assert.equal(resultado.totalEncargos, 42806.86);
 });
 
 test('parseFechamentoRows retorna erro amigável para planilha vazia ou inválida', () => {

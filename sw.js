@@ -1,7 +1,7 @@
 // sw.js - Service Worker para Ferramentas DP (PWA Offline)
-// Versão incrementada: Análise de Fechamento (TOTVS / Protheus).
-const CACHE_NAME = 'ferramentas-dp-v1.0.16';
-const DYNAMIC_CACHE = 'ferramentas-dp-dynamic-v1.0.16';
+// Versão incrementada: Análise de Fechamento (grupos Bases e Encargos com Total de Encargos).
+const CACHE_NAME = 'ferramentas-dp-v1.0.17';
+const DYNAMIC_CACHE = 'ferramentas-dp-dynamic-v1.0.17';
 
 const PRECACHE_ASSETS = [
   '/',

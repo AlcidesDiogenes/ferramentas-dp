@@ -87,33 +87,74 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
+    function criarCardKpi(tituloTexto, valor, destaque) {
+        const card = document.createElement('div');
+        card.style.cssText = [
+            'padding: 14px 16px',
+            'border-radius: var(--borda-raio, 8px)',
+            destaque
+                ? 'background-color: var(--cor-card-bg, #ffffff); border: 2px solid var(--cor-destaque, #2563eb)'
+                : 'background-color: var(--cor-card-subtle-bg, #f8fafc); border: 1px solid var(--cor-borda, #e2e8f0)',
+            'display: flex',
+            'flex-direction: column',
+            'gap: 6px'
+        ].join(';');
+
+        const titulo = document.createElement('span');
+        titulo.textContent = tituloTexto;
+        titulo.style.cssText = destaque
+            ? 'font-size: 0.85rem; font-weight: 700; color: var(--cor-destaque, #2563eb);'
+            : 'font-size: 0.85rem; font-weight: 600; color: var(--cor-texto-secundario, #64748b);';
+
+        const numero = document.createElement('strong');
+        numero.textContent = 'R$ ' + formatarMoeda(valor);
+        numero.style.cssText = 'font-size: 1.15rem; font-weight: 700; color: var(--cor-texto-principal, #1e293b); font-variant-numeric: tabular-nums;';
+
+        card.appendChild(titulo);
+        card.appendChild(numero);
+        return card;
+    }
+
+    function criarSecaoGrupo(tituloGrupo, colunas, totaisGerais, cardExtra) {
+        const wrapper = document.createElement('div');
+        wrapper.style.marginBottom = '20px';
+
+        const heading = document.createElement('h4');
+        heading.textContent = tituloGrupo;
+        heading.style.cssText = 'margin: 0 0 10px 0; font-size: 0.95rem; font-weight: 700; color: var(--cor-texto-principal, #1e293b);';
+        wrapper.appendChild(heading);
+
+        const grid = document.createElement('div');
+        grid.style.cssText = 'display: grid; grid-template-columns: repeat(auto-fill, minmax(185px, 1fr)); gap: 12px;';
+
+        colunas.forEach((col) => {
+            grid.appendChild(criarCardKpi(col.label, totaisGerais[col.key] || 0, false));
+        });
+
+        if (cardExtra) {
+            grid.appendChild(cardExtra);
+        }
+
+        wrapper.appendChild(grid);
+        return wrapper;
+    }
+
     function renderizarKpis(resultado) {
         kpiGrid.innerHTML = '';
-        resultado.colunas.forEach((col) => {
-            const valor = resultado.totaisGerais[col.key] || 0;
-            const card = document.createElement('div');
-            card.style.cssText = [
-                'padding: 14px 16px',
-                'border-radius: var(--borda-raio, 8px)',
-                'background-color: var(--cor-card-subtle-bg, #f8fafc)',
-                'border: 1px solid var(--cor-borda, #e2e8f0)',
-                'display: flex',
-                'flex-direction: column',
-                'gap: 6px'
-            ].join(';');
+        kpiGrid.style.display = 'block';
 
-            const titulo = document.createElement('span');
-            titulo.textContent = col.label;
-            titulo.style.cssText = 'font-size: 0.85rem; font-weight: 600; color: var(--cor-texto-secundario, #64748b);';
+        const bases = resultado.colunas.filter((c) => c.grupo === 'base');
+        const encargos = resultado.colunas.filter((c) => c.grupo === 'encargo');
 
-            const numero = document.createElement('strong');
-            numero.textContent = 'R$ ' + formatarMoeda(valor);
-            numero.style.cssText = 'font-size: 1.15rem; font-weight: 700; color: var(--cor-texto-principal, #1e293b); font-variant-numeric: tabular-nums;';
-
-            card.appendChild(titulo);
-            card.appendChild(numero);
-            kpiGrid.appendChild(card);
-        });
+        kpiGrid.appendChild(criarSecaoGrupo('Bases', bases, resultado.totaisGerais));
+        kpiGrid.appendChild(
+            criarSecaoGrupo(
+                'Encargos',
+                encargos,
+                resultado.totaisGerais,
+                criarCardKpi('Total de Encargos', resultado.totalEncargos || 0, true)
+            )
+        );
     }
 
     function renderizarTabela(resultado, termoFiltro) {
@@ -278,10 +319,11 @@ document.addEventListener('DOMContentLoaded', () => {
     if (btnCopiarTotais) {
         btnCopiarTotais.addEventListener('click', async () => {
             if (!ultimoResultado) return;
-            const cabecalho = ultimoResultado.colunas.map((c) => c.label).join('\t');
-            const valores = ultimoResultado.colunas
-                .map((c) => formatarMoeda(ultimoResultado.totaisGerais[c.key]))
-                .join('\t');
+            const cabecalho = [...ultimoResultado.colunas.map((c) => c.label), 'Total de Encargos'].join('\t');
+            const valores = [
+                ...ultimoResultado.colunas.map((c) => formatarMoeda(ultimoResultado.totaisGerais[c.key])),
+                formatarMoeda(ultimoResultado.totalEncargos || 0)
+            ].join('\t');
             const texto = `${cabecalho}\n${valores}`;
 
             try {
@@ -301,8 +343,13 @@ document.addEventListener('DOMContentLoaded', () => {
 
             // Aba 1: Resumo Total
             const resumoAoA = [
-                ['Campo', 'Total'],
-                ...ultimoResultado.colunas.map((c) => [c.label, ultimoResultado.totaisGerais[c.key] || 0])
+                ['Grupo', 'Campo', 'Total'],
+                ...ultimoResultado.colunas.map((c) => [
+                    c.grupo === 'base' ? 'Bases' : 'Encargos',
+                    c.label,
+                    ultimoResultado.totaisGerais[c.key] || 0
+                ]),
+                ['Encargos', 'Total de Encargos', ultimoResultado.totalEncargos || 0]
             ];
             const wsResumo = XLSX.utils.aoa_to_sheet(resumoAoA);
             XLSX.utils.book_append_sheet(wb, wsResumo, 'Total Geral');
