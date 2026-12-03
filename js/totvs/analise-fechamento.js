@@ -183,6 +183,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
         const table = document.createElement('table');
         table.className = 'data-table';
+        table.style.width = '100%';
 
         const thead = document.createElement('thead');
         const trHead = document.createElement('tr');
@@ -191,6 +192,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const thValor = document.createElement('th');
         thValor.textContent = 'Total (R$)';
         thValor.style.textAlign = 'right';
+        thValor.style.whiteSpace = 'nowrap';
         trHead.appendChild(thCampo);
         trHead.appendChild(thValor);
         thead.appendChild(trHead);
@@ -198,13 +200,21 @@ document.addEventListener('DOMContentLoaded', () => {
 
         const tbody = document.createElement('tbody');
         colunas.forEach((col) => {
+            const valor = totaisGerais[col.key] || 0;
             const tr = document.createElement('tr');
             const tdNome = document.createElement('td');
             tdNome.textContent = col.label;
             const tdVal = document.createElement('td');
-            tdVal.textContent = formatarMoeda(totaisGerais[col.key] || 0);
+            tdVal.textContent = formatarMoeda(valor);
             tdVal.style.textAlign = 'right';
+            tdVal.style.whiteSpace = 'nowrap';
             tdVal.style.fontVariantNumeric = 'tabular-nums';
+            if (valor === 0) {
+                tdVal.style.color = 'var(--cor-texto-secundario, #64748b)';
+            } else {
+                tdVal.style.fontWeight = '600';
+                tdVal.style.color = 'var(--cor-texto-principal, #1e293b)';
+            }
             tr.appendChild(tdNome);
             tr.appendChild(tdVal);
             tbody.appendChild(tr);
@@ -223,6 +233,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 const tdTotal = document.createElement('td');
                 tdTotal.textContent = formatarMoeda(lt.valor);
                 tdTotal.style.textAlign = 'right';
+                tdTotal.style.whiteSpace = 'nowrap';
                 tdTotal.style.fontVariantNumeric = 'tabular-nums';
                 if (lt.destaque) {
                     tdTotal.style.color = 'var(--cor-destaque, #2563eb)';
@@ -244,6 +255,7 @@ document.addEventListener('DOMContentLoaded', () => {
             const tdTotal = document.createElement('td');
             tdTotal.textContent = formatarMoeda(linhaTotal.valor);
             tdTotal.style.textAlign = 'right';
+            tdTotal.style.whiteSpace = 'nowrap';
             tdTotal.style.fontVariantNumeric = 'tabular-nums';
             tdTotal.style.color = 'var(--cor-destaque, #2563eb)';
 
@@ -258,30 +270,74 @@ document.addEventListener('DOMContentLoaded', () => {
         return wrapper;
     }
 
+    function criarCardSintese(titulo, valor, opcoes = {}) {
+        const card = document.createElement('div');
+        card.style.cssText = [
+            'padding: 12px 16px',
+            'border-radius: var(--borda-raio, 8px)',
+            opcoes.destaque
+                ? 'background-color: var(--cor-card-bg, #ffffff); border: 2px solid var(--cor-destaque, #2563eb)'
+                : 'background-color: var(--cor-card-subtle-bg, #f8fafc); border: 1px solid var(--cor-borda, #e2e8f0)',
+            'display: flex',
+            'flex-direction: column',
+            'gap: 4px'
+        ].join(';');
+
+        const label = document.createElement('span');
+        label.textContent = titulo;
+        label.style.cssText = opcoes.destaque
+            ? 'font-size: 0.82rem; font-weight: 700; color: var(--cor-destaque, #2563eb);'
+            : 'font-size: 0.82rem; font-weight: 600; color: var(--cor-texto-secundario, #64748b);';
+
+        const num = document.createElement('strong');
+        num.textContent = `${opcoes.prefixo || ''}R$ ${formatarMoeda(valor)}`;
+        num.style.cssText = `font-size: 1.2rem; font-weight: 700; font-variant-numeric: tabular-nums; color: ${opcoes.corValor || 'var(--cor-texto-principal, #1e293b)'};`;
+
+        card.appendChild(label);
+        card.appendChild(num);
+        return card;
+    }
+
     function renderizarResumoGps(resultado) {
         kpiGrid.innerHTML = '';
-        kpiGrid.style.display = 'grid';
-        kpiGrid.style.gridTemplateColumns = 'repeat(auto-fit, minmax(260px, 1fr))';
-        kpiGrid.style.gap = '20px';
-        kpiGrid.style.alignItems = 'start';
+        kpiGrid.style.display = 'block';
+
+        // Faixa superior com a síntese da conta: Encargos Brutos - Abatimentos = Total Líquido
+        const sinteseGrid = document.createElement('div');
+        sinteseGrid.style.cssText = 'display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; margin-bottom: 20px;';
+        sinteseGrid.appendChild(criarCardSintese('Subtotal Encargos (Bruto)', resultado.totalEncargosBruto || 0));
+        sinteseGrid.appendChild(criarCardSintese('(-) Abatimentos (Matern. + Sal.Fam.)', resultado.totalAbatimentos || 0, {
+            prefixo: '- ',
+            corValor: (resultado.totalAbatimentos || 0) > 0 ? 'var(--cor-text-success, #16a34a)' : 'var(--cor-texto-secundario, #64748b)'
+        }));
+        sinteseGrid.appendChild(criarCardSintese('Total Líquido (Encargos - Abatimentos)', resultado.totalEncargos || 0, {
+            destaque: true
+        }));
+        kpiGrid.appendChild(sinteseGrid);
+
+        // 3 tabelas simples detalhadas sem overflow horizontal
+        const tabelasGrid = document.createElement('div');
+        tabelasGrid.style.cssText = 'display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 20px; align-items: start;';
 
         const bases = resultado.colunas.filter((c) => c.grupo === 'base');
         const encargos = resultado.colunas.filter((c) => c.grupo === 'encargo');
         const abatimentos = resultado.colunas.filter((c) => c.grupo === 'abatimento');
 
-        kpiGrid.appendChild(criarTabelaResumo('Bases', bases, resultado.totaisGerais));
-        kpiGrid.appendChild(
+        tabelasGrid.appendChild(criarTabelaResumo('Bases', bases, resultado.totaisGerais));
+        tabelasGrid.appendChild(
             criarTabelaResumo('Encargos', encargos, resultado.totaisGerais, {
                 label: 'Subtotal Encargos',
                 valor: resultado.totalEncargosBruto || 0
             })
         );
-        kpiGrid.appendChild(
-            criarTabelaResumo('Abatimentos (Deduções)', abatimentos, resultado.totaisGerais, [
-                { label: 'Total de Abatimentos', valor: resultado.totalAbatimentos || 0, destaque: false },
-                { label: 'Total Líquido (Encargos - Abatimentos)', valor: resultado.totalEncargos || 0, destaque: true }
-            ])
+        tabelasGrid.appendChild(
+            criarTabelaResumo('Abatimentos (Deduções)', abatimentos, resultado.totaisGerais, {
+                label: 'Total Abatimentos',
+                valor: resultado.totalAbatimentos || 0
+            })
         );
+
+        kpiGrid.appendChild(tabelasGrid);
     }
 
     function renderizarTabelaCentrosCusto(resultado, termoFiltro) {

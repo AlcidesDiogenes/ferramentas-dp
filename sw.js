@@ -1,7 +1,7 @@
 // sw.js - Service Worker para Ferramentas DP (PWA Offline)
-// Versão incrementada: Análise de Fechamento (grupo Abatimentos Matern. + Sal.Fam. subtraídos do total).
-const CACHE_NAME = 'ferramentas-dp-v1.0.25';
-const DYNAMIC_CACHE = 'ferramentas-dp-dynamic-v1.0.25';
+// Versão incrementada: Análise de Fechamento (UX/UI do resumo consolidado sem overflow).
+const CACHE_NAME = 'ferramentas-dp-v1.0.26';
+const DYNAMIC_CACHE = 'ferramentas-dp-dynamic-v1.0.26';
 
 const PRECACHE_ASSETS = [
   '/',
