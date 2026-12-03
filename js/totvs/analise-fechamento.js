@@ -44,6 +44,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const btnCopiarTotais = document.getElementById('btn-copiar-totais');
     const btnExportarExcel = document.getElementById('btn-exportar-excel');
+    const btnExportarPdf = document.getElementById('btn-exportar-pdf');
 
     let ultimoResultadoGps = null;
     let ultimoResultadoDirf = null;
@@ -520,6 +521,10 @@ document.addEventListener('DOMContentLoaded', () => {
     function atualizarVisibilidadeBotaoLimpar() {
         const algum = Boolean(ultimoResultadoGps || ultimoResultadoDirf || ultimoResultadoDctfweb);
         btnLimparArquivos.style.display = algum ? 'inline-flex' : 'none';
+        metaSection.style.display = algum ? 'block' : 'none';
+        if (btnCopiarTotais) {
+            btnCopiarTotais.style.display = ultimoResultadoGps ? 'inline-flex' : 'none';
+        }
     }
 
     async function processarArquivosSelecionados(fileList) {
@@ -663,80 +668,35 @@ document.addEventListener('DOMContentLoaded', () => {
 
     if (btnExportarExcel) {
         btnExportarExcel.addEventListener('click', () => {
-            if (!ultimoResultadoGps || typeof XLSX === 'undefined') return;
-
-            const wb = XLSX.utils.book_new();
-
-            const resumoAoA = [
-                ['Grupo', 'Campo', 'Total'],
-                ...ultimoResultadoGps.colunas.map((c) => [
-                    c.grupo === 'base' ? 'Bases' : 'Encargos',
-                    c.label,
-                    ultimoResultadoGps.totaisGerais[c.key] || 0
-                ]),
-                ['Encargos', 'Total de Encargos', ultimoResultadoGps.totalEncargos || 0]
-            ];
-            const wsResumo = XLSX.utils.aoa_to_sheet(resumoAoA);
-            XLSX.utils.book_append_sheet(wb, wsResumo, 'Total Geral');
-
-            const detalheHeader = ['Filial', 'Centro Custo', 'Descrição', ...ultimoResultadoGps.colunas.map((c) => c.label)];
-            const detalheRows = ultimoResultadoGps.centrosCusto.map((cc) => [
-                cc.filial,
-                cc.codigo,
-                cc.descricao,
-                ...ultimoResultadoGps.colunas.map((c) => cc.valores[c.key] || 0)
-            ]);
-            const detalheTotal = [
-                '',
-                '',
-                'TOTAL GERAL',
-                ...ultimoResultadoGps.colunas.map((c) => ultimoResultadoGps.totaisGerais[c.key] || 0)
-            ];
-            const wsDetalhe = XLSX.utils.aoa_to_sheet([detalheHeader, ...detalheRows, detalheTotal]);
-            XLSX.utils.book_append_sheet(wb, wsDetalhe, 'Por Centro de Custo');
-
-            if (ultimoResultadoDirf && ultimoResultadoDirf.valido) {
-                const dirfAoA = [
-                    ['Filial', 'Centro Custo', 'Descrição', 'Matrícula', 'Nome', 'Tot.Base', 'Tot.IR'],
-                    ...ultimoResultadoDirf.colaboradores.map((c) => [
-                        c.filial, c.centroCusto, c.descricao, c.matricula, c.nome, c.valores.totBase, c.valores.totIr
-                    ]),
-                    ['', '', '', '', 'TOTAL', ultimoResultadoDirf.totais.totBase, ultimoResultadoDirf.totais.totIr]
-                ];
-                const wsDirf = XLSX.utils.aoa_to_sheet(dirfAoA);
-                XLSX.utils.book_append_sheet(wb, wsDirf, 'Dirf Mensal');
+            if (!ultimoResultadoGps && !ultimoResultadoDirf && !ultimoResultadoDctfweb) return;
+            try {
+                window.TotvsFechamentoExport.exportarExcelFechamento({
+                    gps: ultimoResultadoGps,
+                    dirf: ultimoResultadoDirf,
+                    dctfweb: ultimoResultadoDctfweb,
+                    cruzamento: ultimoCruzamento
+                });
+                notificar('Planilha consolidada exportada com sucesso!', 'success');
+            } catch (err) {
+                notificar(err.message || 'Erro ao exportar planilha.', 'error');
             }
+        });
+    }
 
-            if (ultimoCruzamento) {
-                const cruzHeader = ['Item', 'Protheus', 'DCTFWeb', 'Diferença', 'Status'];
-                const cruzRows = ultimoCruzamento.itens.map((item) => [
-                    item.label,
-                    item.protheus,
-                    item.dctfweb,
-                    item.diferenca,
-                    item.status
-                ]);
-                const cruzTotal = [
-                    ultimoCruzamento.temGps && ultimoCruzamento.temDirf ? 'Total Geral (Previdenciário + IRRF)' : 'Total Previdenciário',
-                    ultimoCruzamento.totalProtheus,
-                    ultimoCruzamento.totalDctfweb,
-                    ultimoCruzamento.diferencaTotal,
-                    ultimoCruzamento.statusGeral
-                ];
-                const cruzDif = [
-                    'Total da Diferença (Protheus → DCTFWeb)',
-                    '',
-                    '',
-                    ultimoCruzamento.diferencaTotal,
-                    ultimoCruzamento.diferencaTotal === 0 ? 'Sem diferença' : 'Divergente'
-                ];
-                const wsCruz = XLSX.utils.aoa_to_sheet([cruzHeader, ...cruzRows, cruzTotal, cruzDif]);
-                XLSX.utils.book_append_sheet(wb, wsCruz, 'Cruzamento DCTFWeb');
+    if (btnExportarPdf) {
+        btnExportarPdf.addEventListener('click', () => {
+            if (!ultimoResultadoGps && !ultimoResultadoDirf && !ultimoResultadoDctfweb) return;
+            try {
+                window.TotvsFechamentoExport.exportarPdfFechamento({
+                    gps: ultimoResultadoGps,
+                    dirf: ultimoResultadoDirf,
+                    dctfweb: ultimoResultadoDctfweb,
+                    cruzamento: ultimoCruzamento
+                });
+                notificar('Relatório PDF gerado com sucesso!', 'success');
+            } catch (err) {
+                notificar(err.message || 'Erro ao gerar PDF.', 'error');
             }
-
-            const sufixoData = (ultimoResultadoGps.metadados.dtRef || '').replace(/\//g, '-') || 'totvs';
-            XLSX.writeFile(wb, `analise-fechamento-${sufixoData}.xlsx`);
-            notificar('Planilha exportada com sucesso!', 'success');
         });
     }
 });

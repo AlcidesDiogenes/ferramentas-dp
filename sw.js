@@ -1,7 +1,7 @@
 // sw.js - Service Worker para Ferramentas DP (PWA Offline)
-// Versão incrementada: Análise de Fechamento (sinalização uploader:complete para FileUploaderHelper).
-const CACHE_NAME = 'ferramentas-dp-v1.0.22';
-const DYNAMIC_CACHE = 'ferramentas-dp-dynamic-v1.0.22';
+// Versão incrementada: Análise de Fechamento (Excel consolidado e relatório PDF limpo).
+const CACHE_NAME = 'ferramentas-dp-v1.0.23';
+const DYNAMIC_CACHE = 'ferramentas-dp-dynamic-v1.0.23';
 
 const PRECACHE_ASSETS = [
   '/',
@@ -62,6 +62,7 @@ const PRECACHE_ASSETS = [
   '/pages/totvs/hub.html',
   '/pages/totvs/analise-fechamento.html',
   '/js/totvs/analise-fechamento-parser.js',
+  '/js/totvs/analise-fechamento-export.js',
   '/js/totvs/analise-fechamento.js',
   '/pages/simuladores/hub.html',
   '/pages/simuladores/custo-funcionario.html',
