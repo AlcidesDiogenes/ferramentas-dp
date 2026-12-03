@@ -466,6 +466,36 @@ document.addEventListener('DOMContentLoaded', () => {
         trFoot.appendChild(tdTotStatus);
         tabelaCruzamentoFoot.appendChild(trFoot);
 
+        const trDifResumo = document.createElement('tr');
+        trDifResumo.style.fontWeight = '700';
+        trDifResumo.style.backgroundColor = 'var(--cor-card-bg, #ffffff)';
+
+        const tdDifLabel = document.createElement('td');
+        tdDifLabel.colSpan = 3;
+        tdDifLabel.textContent = 'Total da Diferença (Protheus → DCTFWeb)';
+
+        const tdDifValor = document.createElement('td');
+        tdDifValor.textContent = `R$ ${sinalTot}${formatarMoeda(cruzamento.diferencaTotal)}`;
+        tdDifValor.style.textAlign = 'right';
+        tdDifValor.style.fontVariantNumeric = 'tabular-nums';
+        tdDifValor.style.color =
+            cruzamento.diferencaTotal === 0
+                ? 'var(--cor-text-success, #16a34a)'
+                : 'var(--cor-text-danger, #dc2626)';
+
+        const tdDifStatus = document.createElement('td');
+        tdDifStatus.textContent = cruzamento.diferencaTotal === 0 ? 'Sem diferença' : 'Divergente';
+        tdDifStatus.style.textAlign = 'center';
+        tdDifStatus.style.color =
+            cruzamento.diferencaTotal === 0
+                ? 'var(--cor-text-success, #16a34a)'
+                : 'var(--cor-text-danger, #dc2626)';
+
+        trDifResumo.appendChild(tdDifLabel);
+        trDifResumo.appendChild(tdDifValor);
+        trDifResumo.appendChild(tdDifStatus);
+        tabelaCruzamentoFoot.appendChild(trDifResumo);
+
         if (cruzamento.irrfDctfweb > 0) {
             cruzamentoIrrfInfo.style.display = 'block';
             cruzamentoIrrfInfo.textContent = `Informativo DCTFWeb — IRRF apurado no documento: R$ ${formatarMoeda(cruzamento.irrfDctfweb)} (não incluso no relatório de GPS/Encargos do Protheus).`;
@@ -635,7 +665,14 @@ document.addEventListener('DOMContentLoaded', () => {
                     ultimoCruzamento.diferencaTotal,
                     ultimoCruzamento.statusGeral
                 ];
-                const wsCruz = XLSX.utils.aoa_to_sheet([cruzHeader, ...cruzRows, cruzTotal]);
+                const cruzDif = [
+                    'Total da Diferença (Protheus → DCTFWeb)',
+                    '',
+                    '',
+                    ultimoCruzamento.diferencaTotal,
+                    ultimoCruzamento.diferencaTotal === 0 ? 'Sem diferença' : 'Divergente'
+                ];
+                const wsCruz = XLSX.utils.aoa_to_sheet([cruzHeader, ...cruzRows, cruzTotal, cruzDif]);
                 XLSX.utils.book_append_sheet(wb, wsCruz, 'Cruzamento DCTFWeb');
             }
 
