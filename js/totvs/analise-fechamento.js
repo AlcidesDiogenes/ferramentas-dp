@@ -590,6 +590,15 @@ document.addEventListener('DOMContentLoaded', () => {
 
         atualizarCruzamento();
         atualizarVisibilidadeBotaoLimpar();
+
+        if (fileInput) {
+            document.dispatchEvent(new CustomEvent('uploader:complete', {
+                detail: { input: fileInput, error: false }
+            }));
+            setTimeout(() => {
+                fileInput.value = '';
+            }, 0);
+        }
     }
 
     function limparTudo() {
@@ -617,24 +626,6 @@ document.addEventListener('DOMContentLoaded', () => {
         fileInput.addEventListener('change', (e) => {
             if (e.target.files && e.target.files.length > 0) {
                 processarArquivosSelecionados(e.target.files);
-                e.target.value = '';
-            }
-        });
-    }
-
-    if (uploadZone) {
-        uploadZone.addEventListener('dragover', (e) => {
-            e.preventDefault();
-            uploadZone.classList.add('dragover');
-        });
-        uploadZone.addEventListener('dragleave', () => {
-            uploadZone.classList.remove('dragover');
-        });
-        uploadZone.addEventListener('drop', (e) => {
-            e.preventDefault();
-            uploadZone.classList.remove('dragover');
-            if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length > 0) {
-                processarArquivosSelecionados(e.dataTransfer.files);
             }
         });
     }

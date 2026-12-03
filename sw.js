@@ -1,7 +1,7 @@
 // sw.js - Service Worker para Ferramentas DP (PWA Offline)
-// Versão incrementada: Análise de Fechamento (upload múltiplo GPS + Dirf Mensal + DCTFWeb com checklist).
-const CACHE_NAME = 'ferramentas-dp-v1.0.21';
-const DYNAMIC_CACHE = 'ferramentas-dp-dynamic-v1.0.21';
+// Versão incrementada: Análise de Fechamento (sinalização uploader:complete para FileUploaderHelper).
+const CACHE_NAME = 'ferramentas-dp-v1.0.22';
+const DYNAMIC_CACHE = 'ferramentas-dp-dynamic-v1.0.22';
 
 const PRECACHE_ASSETS = [
   '/',
