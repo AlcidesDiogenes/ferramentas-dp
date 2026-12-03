@@ -87,73 +87,88 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
-    function criarCardKpi(tituloTexto, valor, destaque) {
-        const card = document.createElement('div');
-        card.style.cssText = [
-            'padding: 14px 16px',
-            'border-radius: var(--borda-raio, 8px)',
-            destaque
-                ? 'background-color: var(--cor-card-bg, #ffffff); border: 2px solid var(--cor-destaque, #2563eb)'
-                : 'background-color: var(--cor-card-subtle-bg, #f8fafc); border: 1px solid var(--cor-borda, #e2e8f0)',
-            'display: flex',
-            'flex-direction: column',
-            'gap: 6px'
-        ].join(';');
-
-        const titulo = document.createElement('span');
-        titulo.textContent = tituloTexto;
-        titulo.style.cssText = destaque
-            ? 'font-size: 0.85rem; font-weight: 700; color: var(--cor-destaque, #2563eb);'
-            : 'font-size: 0.85rem; font-weight: 600; color: var(--cor-texto-secundario, #64748b);';
-
-        const numero = document.createElement('strong');
-        numero.textContent = 'R$ ' + formatarMoeda(valor);
-        numero.style.cssText = 'font-size: 1.15rem; font-weight: 700; color: var(--cor-texto-principal, #1e293b); font-variant-numeric: tabular-nums;';
-
-        card.appendChild(titulo);
-        card.appendChild(numero);
-        return card;
-    }
-
-    function criarSecaoGrupo(tituloGrupo, colunas, totaisGerais, cardExtra) {
+    function criarTabelaResumo(tituloGrupo, colunas, totaisGerais, linhaTotal) {
         const wrapper = document.createElement('div');
-        wrapper.style.marginBottom = '20px';
 
         const heading = document.createElement('h4');
         heading.textContent = tituloGrupo;
         heading.style.cssText = 'margin: 0 0 10px 0; font-size: 0.95rem; font-weight: 700; color: var(--cor-texto-principal, #1e293b);';
         wrapper.appendChild(heading);
 
-        const grid = document.createElement('div');
-        grid.style.cssText = 'display: grid; grid-template-columns: repeat(auto-fill, minmax(185px, 1fr)); gap: 12px;';
+        const tableWrap = document.createElement('div');
+        tableWrap.className = 'table-responsive';
 
+        const table = document.createElement('table');
+        table.className = 'data-table';
+
+        const thead = document.createElement('thead');
+        const trHead = document.createElement('tr');
+        const thCampo = document.createElement('th');
+        thCampo.textContent = 'Descrição';
+        const thValor = document.createElement('th');
+        thValor.textContent = 'Total (R$)';
+        thValor.style.textAlign = 'right';
+        trHead.appendChild(thCampo);
+        trHead.appendChild(thValor);
+        thead.appendChild(trHead);
+        table.appendChild(thead);
+
+        const tbody = document.createElement('tbody');
         colunas.forEach((col) => {
-            grid.appendChild(criarCardKpi(col.label, totaisGerais[col.key] || 0, false));
+            const tr = document.createElement('tr');
+            const tdNome = document.createElement('td');
+            tdNome.textContent = col.label;
+            const tdVal = document.createElement('td');
+            tdVal.textContent = formatarMoeda(totaisGerais[col.key] || 0);
+            tdVal.style.textAlign = 'right';
+            tdVal.style.fontVariantNumeric = 'tabular-nums';
+            tr.appendChild(tdNome);
+            tr.appendChild(tdVal);
+            tbody.appendChild(tr);
         });
+        table.appendChild(tbody);
 
-        if (cardExtra) {
-            grid.appendChild(cardExtra);
+        if (linhaTotal) {
+            const tfoot = document.createElement('tfoot');
+            const trFoot = document.createElement('tr');
+            trFoot.style.fontWeight = '700';
+            trFoot.style.backgroundColor = 'var(--cor-card-subtle-bg, #f8fafc)';
+
+            const tdLabel = document.createElement('td');
+            tdLabel.textContent = linhaTotal.label;
+            const tdTotal = document.createElement('td');
+            tdTotal.textContent = formatarMoeda(linhaTotal.valor);
+            tdTotal.style.textAlign = 'right';
+            tdTotal.style.fontVariantNumeric = 'tabular-nums';
+            tdTotal.style.color = 'var(--cor-destaque, #2563eb)';
+
+            trFoot.appendChild(tdLabel);
+            trFoot.appendChild(tdTotal);
+            tfoot.appendChild(trFoot);
+            table.appendChild(tfoot);
         }
 
-        wrapper.appendChild(grid);
+        tableWrap.appendChild(table);
+        wrapper.appendChild(tableWrap);
         return wrapper;
     }
 
     function renderizarKpis(resultado) {
         kpiGrid.innerHTML = '';
-        kpiGrid.style.display = 'block';
+        kpiGrid.style.display = 'grid';
+        kpiGrid.style.gridTemplateColumns = 'repeat(auto-fit, minmax(280px, 1fr))';
+        kpiGrid.style.gap = '20px';
+        kpiGrid.style.alignItems = 'start';
 
         const bases = resultado.colunas.filter((c) => c.grupo === 'base');
         const encargos = resultado.colunas.filter((c) => c.grupo === 'encargo');
 
-        kpiGrid.appendChild(criarSecaoGrupo('Bases', bases, resultado.totaisGerais));
+        kpiGrid.appendChild(criarTabelaResumo('Bases', bases, resultado.totaisGerais));
         kpiGrid.appendChild(
-            criarSecaoGrupo(
-                'Encargos',
-                encargos,
-                resultado.totaisGerais,
-                criarCardKpi('Total de Encargos', resultado.totalEncargos || 0, true)
-            )
+            criarTabelaResumo('Encargos', encargos, resultado.totaisGerais, {
+                label: 'Total de Encargos',
+                valor: resultado.totalEncargos || 0
+            })
         );
     }
 
