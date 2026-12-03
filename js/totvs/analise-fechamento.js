@@ -9,6 +9,7 @@
 document.addEventListener('DOMContentLoaded', () => {
     const fileInput = document.getElementById('file-input-unificado');
     const uploadZone = document.getElementById('upload-zone-unificado');
+    const listaArquivosStatus = document.getElementById('lista-arquivos-unificado');
     const btnLimparArquivos = document.getElementById('btn-limpar-arquivos');
 
     const checkGpsEl = document.getElementById('check-gps');
@@ -725,7 +726,22 @@ document.addEventListener('DOMContentLoaded', () => {
         const files = Array.from(fileList || []);
         if (files.length === 0) return;
 
-        for (const file of files) {
+        if (listaArquivosStatus) {
+            listaArquivosStatus.innerHTML = '';
+        }
+
+        const itensLi = files.map((file) => {
+            const li = document.createElement('li');
+            li.textContent = `${file.name} — processando...`;
+            if (listaArquivosStatus) listaArquivosStatus.appendChild(li);
+            return li;
+        });
+
+        let houveErro = false;
+
+        for (let idx = 0; idx < files.length; idx++) {
+            const file = files[idx];
+            const li = itensLi[idx];
             const nomeLower = file.name.toLowerCase();
 
             if (nomeLower.endsWith('.pdf')) {
@@ -735,12 +751,17 @@ document.addEventListener('DOMContentLoaded', () => {
                     if (resDctf.valido) {
                         ultimoResultadoDctfweb = resDctf;
                         atualizarCardChecklist(checkDctfwebEl, 'ok', `Reconhecido: ${file.name} (${resDctf.debitos.length} débitos)`);
+                        li.textContent = `${file.name} — concluído com sucesso`;
                     } else {
+                        houveErro = true;
                         atualizarCardChecklist(checkDctfwebEl, 'erro', `${file.name}: ${resDctf.erro}`);
+                        li.textContent = `${file.name} — erro`;
                         notificar(resDctf.erro, 'error');
                     }
                 } catch (err) {
+                    houveErro = true;
                     atualizarCardChecklist(checkDctfwebEl, 'erro', `Falha ao ler ${file.name}`);
+                    li.textContent = `${file.name} — falha`;
                     notificar(err.message || 'Erro ao ler PDF.', 'error');
                 }
                 continue;
@@ -754,13 +775,13 @@ document.addEventListener('DOMContentLoaded', () => {
                     if (resGps.valido) {
                         ultimoResultadoGps = resGps;
                         atualizarCardChecklist(checkGpsEl, 'ok', `Reconhecido: ${file.name} (${resGps.centrosCusto.length} C.C.)`);
+                        li.textContent = `${file.name} — concluído com sucesso`;
 
                         metaFilial.textContent = resGps.metadados.filial || '-';
                         metaDtRef.textContent = resGps.metadados.dtRef || '-';
                         metaEmissao.textContent = resGps.metadados.emissao || '-';
                         metaQtdCc.textContent = String(resGps.centrosCusto.length);
 
-                        metaSection.style.display = 'block';
                         resumoSection.style.display = 'block';
                         detalheSection.style.display = 'block';
 
@@ -773,17 +794,24 @@ document.addEventListener('DOMContentLoaded', () => {
                     if (resDirf.valido) {
                         ultimoResultadoDirf = resDirf;
                         atualizarCardChecklist(checkDirfEl, 'ok', `Reconhecido: ${file.name} (${resDirf.colaboradores.length} lanç.)`);
+                        li.textContent = `${file.name} — concluído com sucesso`;
                         renderizarDirf(resDirf);
                         continue;
                     }
 
+                    houveErro = true;
+                    li.textContent = `${file.name} — falha (layout não reconhecido)`;
                     notificar(`Arquivo "${file.name}" não corresponde ao layout de Encargos/GPS nem Dirf Mensal.`, 'warning');
                 } catch (err) {
+                    houveErro = true;
+                    li.textContent = `${file.name} — falha`;
                     notificar(err.message || `Erro ao processar ${file.name}.`, 'error');
                 }
                 continue;
             }
 
+            houveErro = true;
+            li.textContent = `${file.name} — falha (formato não suportado)`;
             notificar(`Formato não suportado para "${file.name}". Use .csv, .xls, .xlsx ou .pdf.`, 'warning');
         }
 
@@ -793,7 +821,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
         if (fileInput) {
             document.dispatchEvent(new CustomEvent('uploader:complete', {
-                detail: { input: fileInput, error: false }
+                detail: { input: fileInput, error: houveErro }
             }));
             setTimeout(() => {
                 fileInput.value = '';
