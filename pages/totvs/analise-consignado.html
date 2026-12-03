@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Análise de Consignado de Folha (TOTVS / Protheus) - Ferramentas DP</title>
+
+    <link rel="stylesheet" href="../../css/style.css">
+
+    <script>if(localStorage.getItem("menuRetraido") === "true") document.documentElement.classList.add("menu-fechado");</script>
+
+    <script src="../../js/head-manager.js"></script>
+</head>
+
+<body class="preload">
+
+    <div id="sidebar-placeholder"></div>
+
+    <main class="main-content">
+        <header class="main-header">
+            <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px;">
+                <div>
+                    <h1>Análise de Consignado de Folha (TOTVS / Protheus)</h1>
+                    <p class="subtitle">Importe o PDF da Folha Analítica (GPER106) para listar automaticamente os descontos de eConsignado por colaborador e conferir com o Total Empresa</p>
+                </div>
+                <a href="hub.html" class="btn-action btn-secondary">Voltar para TOTVS / Protheus</a>
+            </div>
+        </header>
+
+        <section class="module-card">
+            <div style="display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; margin-bottom: 6px;">
+                <h3 style="margin: 0;">Importação da Folha Analítica (.pdf)</h3>
+                <button id="btn-limpar-arquivo" type="button" class="btn-action btn-secondary" style="display: none;">Limpar Arquivo</button>
+            </div>
+            <p class="subtitle">O sistema identifica dinamicamente qualquer rubrica de desconto de consignado (eConsignado) na coluna Descontos, ignorando provisões (ex.: 876 PROV.ECONSIG) e bases.</p>
+
+            <div class="upload-zone" id="upload-zone-consignado" data-accept=".pdf" data-multiple="false" data-title="Importar Folha Analítica (PDF)" data-desc="Arraste e solte aqui o PDF da Folha Analítica do TOTVS Protheus">
+                <input type="file" id="file-input-consignado" accept=".pdf" class="input-file-hidden">
+                <label for="file-input-consignado" class="btn-action">
+                    <svg
+                        class="lucide lucide-file-text"
+                        xmlns="http://www.w3.org/2000/svg" width="1.2em" height="1.2em" style="vertical-align: middle;"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        aria-hidden="true"
+                    >
+                        <path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z" />
+                        <path d="M14 2v4a2 2 0 0 0 2 2h4" />
+                        <path d="M10 9H8" />
+                        <path d="M16 13H8" />
+                        <path d="M16 17H8" />
+                    </svg>
+                    Selecionar PDF
+                </label>
+            </div>
+
+            <ul id="lista-arquivo-consignado" class="file-status-list" style="display: none;" aria-hidden="true"></ul>
+        </section>
+
+        <section id="meta-consignado-section" class="module-card" style="display: none; text-align: left;">
+            <div style="display: flex; flex-wrap: wrap; gap: 16px; align-items: center; justify-content: space-between;">
+                <div style="display: flex; flex-wrap: wrap; gap: 20px; font-size: 0.92rem; color: var(--cor-texto-secundario, #64748b);">
+                    <span><strong>Filial:</strong> <span id="meta-filial">-</span></span>
+                    <span><strong>Emissão:</strong> <span id="meta-emissao">-</span></span>
+                    <span><strong>Colaboradores analisados:</strong> <span id="meta-total-analisados">0</span></span>
+                    <span><strong>Com consignado:</strong> <span id="meta-qtd-consignado">0</span></span>
+                </div>
+                <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+                    <button id="btn-copiar-resumo" type="button" class="btn-action btn-secondary">Copiar Resumo</button>
+                    <button id="btn-exportar-excel" type="button" class="btn-action" style="background-color: var(--cor-text-success, #16a34a);">Baixar em Planilha (.xlsx)</button>
+                    <button id="btn-exportar-pdf" type="button" class="btn-action" style="background-color: var(--cor-text-danger, #dc2626);">Baixar em PDF</button>
+                </div>
+            </div>
+        </section>
+
+        <section id="kpis-consignado-section" class="module-card" style="display: none; text-align: left;">
+            <h3 style="margin-bottom: 4px;">Resumo Consolidado do eConsignado</h3>
+            <p class="subtitle" style="margin-bottom: 14px;">Conferência automática entre a soma dos colaboradores e o quadro Total Empresa do PDF</p>
+            <div id="kpis-consignado-grid" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px;"></div>
+        </section>
+
+        <section id="rubricas-consignado-section" class="module-card" style="display: none; text-align: left;">
+            <details id="detalhes-rubricas" open>
+                <summary style="cursor: pointer; list-style: none; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;">
+                    <div>
+                        <h3 style="margin-bottom: 2px;">Resumo por Rubrica (Conferência × Total Empresa)</h3>
+                        <p class="subtitle" id="rubricas-resumo-meta" style="margin: 0;"></p>
+                    </div>
+                    <span style="font-size: 0.85rem; color: var(--cor-texto-link, #2563eb); font-weight: 600;">Clique para expandir / recolher ▾</span>
+                </summary>
+
+                <div class="table-responsive" style="margin-top: 14px;">
+                    <table class="data-table" id="tabela-rubricas">
+                        <thead>
+                            <tr>
+                                <th>Código</th>
+                                <th>Descrição da Rubrica</th>
+                                <th style="text-align: right;">Colaboradores</th>
+                                <th style="text-align: right;">Soma Colaboradores (R$)</th>
+                                <th style="text-align: right;">Total Empresa PDF (R$)</th>
+                                <th style="text-align: right;">Diferença (R$)</th>
+                                <th>Conferência</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tabela-rubricas-body"></tbody>
+                        <tfoot id="tabela-rubricas-foot"></tfoot>
+                    </table>
+                </div>
+            </details>
+        </section>
+
+        <section id="colaboradores-consignado-section" class="module-card" style="display: none; text-align: left;">
+            <div style="display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; margin-bottom: 14px;">
+                <div>
+                    <h3 style="margin-bottom: 4px;">Detalhamento por Colaborador</h3>
+                    <p class="subtitle" style="margin: 0;">Colaboradores com desconto de eConsignado identificado na folha</p>
+                </div>
+                <div style="display: flex; flex-wrap: wrap; gap: 10px; align-items: center;">
+                    <select id="filtro-rubrica" class="form-control" style="max-width: 240px;" aria-label="Filtrar por rubrica">
+                        <option value="">Todas as rubricas</option>
+                    </select>
+                    <input type="text" id="filtro-colaborador" class="form-control" placeholder="Buscar nome, matrícula ou C.C..." style="max-width: 270px;" aria-label="Buscar colaborador">
+                </div>
+            </div>
+
+            <div class="table-responsive">
+                <table class="data-table" id="tabela-colaboradores">
+                    <thead>
+                        <tr>
+                            <th>Filial</th>
+                            <th>Matrícula</th>
+                            <th>Colaborador</th>
+                            <th>Centro de Custo</th>
+                            <th>Rubricas Descontadas</th>
+                            <th style="text-align: right;">Total Descontado (R$)</th>
+                        </tr>
+                    </thead>
+                    <tbody id="tabela-colaboradores-body"></tbody>
+                    <tfoot id="tabela-colaboradores-foot"></tfoot>
+                </table>
+            </div>
+        </section>
+    </main>
+
+    <div id="toast-container"></div>
+
+    <script src="../../js/totvs/analise-consignado-parser.js?v=1.0.35"></script>
+    <script src="../../js/totvs/analise-consignado-export.js?v=1.0.35"></script>
+    <script src="../../js/totvs/analise-consignado.js?v=1.0.35"></script>
+</body>
+
+</html>

@@ -1,7 +1,7 @@
 // sw.js - Service Worker para Ferramentas DP (PWA Offline)
-// Versão incrementada: Análise de Fechamento (sincronização de status múltiplo .file-status-list).
-const CACHE_NAME = 'ferramentas-dp-v1.0.30';
-const DYNAMIC_CACHE = 'ferramentas-dp-dynamic-v1.0.30';
+// Versão incrementada: Análise de Consignado de Folha (TOTVS / Protheus).
+const CACHE_NAME = 'ferramentas-dp-v1.0.35';
+const DYNAMIC_CACHE = 'ferramentas-dp-dynamic-v1.0.35';
 
 const PRECACHE_ASSETS = [
   '/',
@@ -64,6 +64,10 @@ const PRECACHE_ASSETS = [
   '/js/totvs/analise-fechamento-parser.js',
   '/js/totvs/analise-fechamento-export.js',
   '/js/totvs/analise-fechamento.js',
+  '/pages/totvs/analise-consignado.html',
+  '/js/totvs/analise-consignado-parser.js',
+  '/js/totvs/analise-consignado-export.js',
+  '/js/totvs/analise-consignado.js',
   '/pages/simuladores/hub.html',
   '/pages/simuladores/custo-funcionario.html',
   '/pages/consultas.html',

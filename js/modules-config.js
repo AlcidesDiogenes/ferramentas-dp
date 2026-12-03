@@ -37,6 +37,13 @@ window.MODULES_CONFIG = [
         roleRequired: "public"
     },
     {
+        id: "totvs-analise-consignado",
+        title: "Análise de Consignado de Folha",
+        path: "analise-consignado.html",
+        accessible: true,
+        roleRequired: "public"
+    },
+    {
         id: "analise-fiscal",
         title: "Análise de Situação Fiscal",
         path: "pages/analise-fiscal.html",
