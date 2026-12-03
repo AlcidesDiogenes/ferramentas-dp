@@ -89,7 +89,19 @@
                     <p class="subtitle" style="margin: 0;">Composição de como deve ser o valor final da guia somando INSS líquido e IRRF</p>
                 </div>
             </div>
-            <div id="guia-consolidada-grid" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(195px, 1fr)); gap: 12px;"></div>
+            <div id="guia-consolidada-grid" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(195px, 1fr)); gap: 12px; margin-bottom: 16px;"></div>
+            <div class="table-responsive">
+                <table class="data-table" id="tabela-guia-consolidada">
+                    <thead>
+                        <tr>
+                            <th>Composição da Guia</th>
+                            <th style="text-align: right;">Valor (R$)</th>
+                        </tr>
+                    </thead>
+                    <tbody id="tabela-guia-consolidada-body"></tbody>
+                    <tfoot id="tabela-guia-consolidada-foot"></tfoot>
+                </table>
+            </div>
         </section>
 
         <section id="cruzamento-section" class="module-card" style="display: none; text-align: left;">

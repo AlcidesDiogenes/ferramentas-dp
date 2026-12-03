@@ -74,6 +74,24 @@
             aoa.push([]);
         }
 
+        if ((gps && gps.valido) || (dirf && dirf.valido)) {
+            const inssLiq = gps && gps.valido ? (gps.totalEncargos || 0) : 0;
+            const irrfVal = dirf && dirf.valido ? (dirf.totais.totIr || 0) : 0;
+            const totalGuia = (Math.round(inssLiq * 100) + Math.round(irrfVal * 100)) / 100;
+            aoa.push(['CONSOLIDADO DA GUIA (PREVISÃO PROTHEUS: INSS + IRRF)']);
+            aoa.push(['Descrição', 'Valor (R$)']);
+            if (gps && gps.valido) {
+                aoa.push(['INSS Bruto (Encargos)', gps.totalEncargosBruto || 0]);
+                aoa.push(['(-) Abatimentos (Matern. + Sal.Fam.)', -(gps.totalAbatimentos || 0)]);
+                aoa.push(['INSS Líquido', inssLiq]);
+            }
+            if (dirf && dirf.valido) {
+                aoa.push(['(+) IRRF (Dirf Mensal)', irrfVal]);
+            }
+            aoa.push(['VALOR TOTAL DA GUIA (INSS + IRRF)', totalGuia]);
+            aoa.push([]);
+        }
+
         if (cruzamento) {
             aoa.push(['1. CRUZAMENTO: TOTVS / PROTHEUS × DCTFWEB']);
             aoa.push(['Item', 'Protheus (R$)', 'DCTFWeb (R$)', 'Diferença (R$)', 'Status']);
@@ -273,6 +291,29 @@
                 table: { widths: ['auto', '*', 'auto', 'auto', 'auto', 'auto'], body: infoLinhas },
                 layout: 'noBorders',
                 margin: [0, 0, 0, 12]
+            });
+        }
+
+        // Consolidado da Guia (INSS + IRRF)
+        if ((gps && gps.valido) || (dirf && dirf.valido)) {
+            const inssLiq = gps && gps.valido ? (gps.totalEncargos || 0) : 0;
+            const irrfVal = dirf && dirf.valido ? (dirf.totais.totIr || 0) : 0;
+            const totalGuia = (Math.round(inssLiq * 100) + Math.round(irrfVal * 100)) / 100;
+            const bodyGuia = [[{ text: 'Consolidado da Guia (Previsão Protheus)', style: 'th' }, { text: 'Valor (R$)', style: 'th', alignment: 'right' }]];
+            if (gps && gps.valido) {
+                bodyGuia.push([{ text: 'INSS Bruto (Encargos)', fontSize: 8.5 }, { text: formatarMoeda(gps.totalEncargosBruto || 0), fontSize: 8.5, alignment: 'right' }]);
+                bodyGuia.push([{ text: '(-) Abatimentos (Matern. + Sal.Fam.)', fontSize: 8.5 }, { text: formatarMoeda(-(gps.totalAbatimentos || 0)), fontSize: 8.5, alignment: 'right', color: '#166534' }]);
+                bodyGuia.push([{ text: 'INSS Líquido', fontSize: 8.5, bold: true }, { text: formatarMoeda(inssLiq), fontSize: 8.5, bold: true, alignment: 'right' }]);
+            }
+            if (dirf && dirf.valido) {
+                bodyGuia.push([{ text: '(+) IRRF (Dirf Mensal)', fontSize: 8.5 }, { text: formatarMoeda(irrfVal), fontSize: 8.5, alignment: 'right' }]);
+            }
+            bodyGuia.push([{ text: 'VALOR TOTAL DA GUIA (INSS + IRRF)', fontSize: 9, bold: true }, { text: 'R$ ' + formatarMoeda(totalGuia), fontSize: 9, bold: true, alignment: 'right' }]);
+
+            content.push({
+                table: { headerRows: 1, widths: ['*', 120], body: bodyGuia },
+                layout: 'lightHorizontalLines',
+                margin: [0, 0, 0, 14]
             });
         }
 

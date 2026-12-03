@@ -17,6 +17,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const guiaConsolidadaSection = document.getElementById('guia-consolidada-section');
     const guiaConsolidadaGrid = document.getElementById('guia-consolidada-grid');
+    const tabelaGuiaBody = document.getElementById('tabela-guia-consolidada-body');
+    const tabelaGuiaFoot = document.getElementById('tabela-guia-consolidada-foot');
 
     const cruzamentoSection = document.getElementById('cruzamento-section');
     const cruzamentoMeta = document.getElementById('cruzamento-meta');
@@ -485,6 +487,58 @@ document.addEventListener('DOMContentLoaded', () => {
             { destaque: true }
         );
         guiaConsolidadaGrid.appendChild(cardGuia);
+
+        if (tabelaGuiaBody && tabelaGuiaFoot) {
+            const p = temGps ? ultimoResultadoGps.totaisGerais : {};
+            const seguradosCent = temGps ? Math.round((p.desInss || 0) * 100) : 0;
+            const patronalCent = temGps ? Math.round(((p.empresa || 0) + (p.autPro20 || 0)) * 100) : 0;
+            const gilratCent = temGps ? Math.round((p.acTrab || 0) * 100) : 0;
+            const terceirosCent = temGps ? Math.round((p.tercei || 0) * 100) : 0;
+            const outrosCent = temGps ? Math.round(((p.devoluc || 0) + (p.dissid || 0)) * 100) : 0;
+
+            const linhasGuia = [
+                { label: 'INSS Segurados (Des.INSS)', valor: seguradosCent / 100, show: temGps },
+                { label: 'INSS Patronal (Empresa + Aut/Pro 20%)', valor: patronalCent / 100, show: temGps },
+                { label: 'GILRAT / Ac. Trabalho (Ac.Trab.)', valor: gilratCent / 100, show: temGps },
+                { label: 'Outras Entidades / Terceiros (Tercei.)', valor: terceirosCent / 100, show: temGps },
+                { label: 'Outros Encargos (Devoluc. + Dissid.)', valor: outrosCent / 100, show: temGps && outrosCent !== 0 },
+                { label: '(-) Abatimentos (Matern. + Sal.Fam.)', valor: -(abatimentosCent / 100), show: temGps && abatimentosCent !== 0, abatimento: true },
+                { label: 'IRRF Retido (Dirf Mensal)', valor: irrfCent / 100, show: temDirf }
+            ].filter((l) => l.show);
+
+            tabelaGuiaBody.innerHTML = '';
+            linhasGuia.forEach((l) => {
+                const tr = document.createElement('tr');
+                const tdLabel = document.createElement('td');
+                tdLabel.textContent = l.label;
+                const tdVal = document.createElement('td');
+                tdVal.textContent = formatarMoeda(l.valor);
+                tdVal.style.textAlign = 'right';
+                tdVal.style.fontVariantNumeric = 'tabular-nums';
+                if (l.abatimento) {
+                    tdVal.style.color = 'var(--cor-text-success, #16a34a)';
+                    tdVal.style.fontWeight = '600';
+                }
+                tr.appendChild(tdLabel);
+                tr.appendChild(tdVal);
+                tabelaGuiaBody.appendChild(tr);
+            });
+
+            tabelaGuiaFoot.innerHTML = '';
+            const trFoot = document.createElement('tr');
+            trFoot.style.fontWeight = '700';
+            trFoot.style.backgroundColor = 'var(--cor-card-subtle-bg, #f8fafc)';
+            const tdFootLabel = document.createElement('td');
+            tdFootLabel.textContent = 'VALOR TOTAL DA GUIA (INSS + IRRF)';
+            const tdFootVal = document.createElement('td');
+            tdFootVal.textContent = `R$ ${formatarMoeda(valorGuiaCent / 100)}`;
+            tdFootVal.style.textAlign = 'right';
+            tdFootVal.style.fontVariantNumeric = 'tabular-nums';
+            tdFootVal.style.color = 'var(--cor-destaque, #2563eb)';
+            trFoot.appendChild(tdFootLabel);
+            trFoot.appendChild(tdFootVal);
+            tabelaGuiaFoot.appendChild(trFoot);
+        }
 
         guiaConsolidadaSection.style.display = 'block';
     }
