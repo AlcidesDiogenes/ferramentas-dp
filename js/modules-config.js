@@ -9,9 +9,23 @@
 
 window.MODULES_CONFIG = [
     {
+        id: "sistemas",
+        title: "Sistemas",
+        path: "pages/sistemas/hub.html",
+        accessible: true,
+        roleRequired: "public"
+    },
+    {
         id: "dominio-sistema",
         title: "Ferramentas Dominio Sistema",
         path: "pages/dominioSistema/hub_dominio.html",
+        accessible: true,
+        roleRequired: "public"
+    },
+    {
+        id: "totvs-protheus",
+        title: "TOTVS / Protheus",
+        path: "pages/totvs/hub.html",
         accessible: true,
         roleRequired: "public"
     },

@@ -1,7 +1,7 @@
 // sw.js - Service Worker para Ferramentas DP (PWA Offline)
-// Versão incrementada: Calculadora de Tempo (Projeção de datas com soma/subtração de dias, meses e anos).
-const CACHE_NAME = 'ferramentas-dp-v1.0.14';
-const DYNAMIC_CACHE = 'ferramentas-dp-dynamic-v1.0.14';
+// Versão incrementada: Hub Sistemas e espaço TOTVS / Protheus.
+const CACHE_NAME = 'ferramentas-dp-v1.0.15';
+const DYNAMIC_CACHE = 'ferramentas-dp-dynamic-v1.0.15';
 
 const PRECACHE_ASSETS = [
   '/',
@@ -58,6 +58,8 @@ const PRECACHE_ASSETS = [
   '/js/utilidades/numero-por-extenso.js',
   '/pages/simuladores/ferias.html',
   '/pages/simuladores/rescisao.html',
+  '/pages/sistemas/hub.html',
+  '/pages/totvs/hub.html',
   '/pages/simuladores/hub.html',
   '/pages/simuladores/custo-funcionario.html',
   '/pages/consultas.html',

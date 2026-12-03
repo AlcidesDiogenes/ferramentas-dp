@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sistemas - Ferramentas DP</title>
+
+    <link rel="stylesheet" href="../../css/style.css">
+
+    <script>if(localStorage.getItem("menuRetraido") === "true") document.documentElement.classList.add("menu-fechado");</script>
+
+    <script src="../../js/head-manager.js"></script>
+</head>
+
+<body class="preload">
+
+    <div id="sidebar-placeholder"></div>
+
+    <main class="main-content">
+        <header class="main-header">
+            <h1>Sistemas</h1>
+            <p class="subtitle">Selecione o sistema de folha ou ERP para acessar suas ferramentas e integrações</p>
+        </header>
+
+        <section class="modules-grid">
+            <article class="module-card" tabindex="0" role="region" aria-label="Ferramentas Dominio Sistema">
+                <div class="card-icon">
+                    <svg
+                        class="lucide lucide-monitor"
+                        xmlns="http://www.w3.org/2000/svg" width="1.2em" height="1.2em" style="vertical-align: middle;"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        aria-hidden="true"
+                    >
+                        <rect width="20" height="14" x="2" y="3" rx="2" />
+                        <line x1="8" x2="16" y1="21" y2="21" />
+                        <line x1="12" x2="12" y1="17" y2="21" />
+                    </svg>
+                </div>
+                <h3>Ferramentas Dominio Sistema</h3>
+                <p>Módulos especializados em rotinas, análise de XML, afastamentos, férias e importações para o sistema Domínio</p>
+                <a href="../dominioSistema/hub_dominio.html" class="btn-action">Acessar Módulo</a>
+            </article>
+
+            <article class="module-card" tabindex="0" role="region" aria-label="TOTVS / Protheus">
+                <div class="card-icon">
+                    <svg
+                        class="lucide lucide-server"
+                        xmlns="http://www.w3.org/2000/svg" width="1.2em" height="1.2em" style="vertical-align: middle;"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        aria-hidden="true"
+                    >
+                        <rect width="20" height="8" x="2" y="2" rx="2" ry="2" />
+                        <rect width="20" height="8" x="2" y="14" rx="2" ry="2" />
+                        <line x1="6" x2="6.01" y1="6" y2="6" />
+                        <line x1="6" x2="6.01" y1="18" y2="18" />
+                    </svg>
+                </div>
+                <h3>TOTVS / Protheus</h3>
+                <p>Módulos e utilitários dedicados a rotinas, leiautes e integrações com o ERP TOTVS Protheus</p>
+                <a href="../totvs/hub.html" class="btn-action">Acessar Módulo</a>
+            </article>
+        </section>
+    </main>
+
+    <script src="../../js/loader.js" defer></script>
+</body>
+
+</html>
