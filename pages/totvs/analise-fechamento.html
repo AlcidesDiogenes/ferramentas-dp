@@ -28,34 +28,98 @@
             </div>
         </header>
 
-        <section class="module-card">
-            <h3>Importação do Relatório de Fechamento</h3>
-            <p class="subtitle">Selecione a planilha ou CSV exportado do TOTVS Protheus (.csv, .xls ou .xlsx)</p>
+        <section style="display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 20px; margin-bottom: 20px;">
+            <div class="module-card" style="margin-bottom: 0;">
+                <h3>1. Planilha TOTVS / Protheus</h3>
+                <p class="subtitle">Selecione a planilha ou CSV de encargos/GPS (.csv, .xls ou .xlsx)</p>
 
-            <div class="upload-zone" id="upload-zone-fechamento" data-accept=".csv,.xls,.xlsx" data-title="Importar Relatório TOTVS / Protheus" data-desc="Arraste e solte o arquivo CSV ou Excel com os encargos por Centro de Custo">
-                <input type="file" id="file-input-fechamento" accept=".csv, .xls, .xlsx" class="input-file-hidden">
-                <label for="file-input-fechamento" class="btn-action">
-                    <svg
-                        class="lucide lucide-folder"
-                        xmlns="http://www.w3.org/2000/svg" width="1.2em" height="1.2em" style="vertical-align: middle;"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        stroke-width="2"
-                        stroke-linecap="round"
-                        stroke-linejoin="round"
-                        aria-hidden="true"
-                    >
-                        <path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" />
-                    </svg>
-                    Selecionar Planilha
-                </label>
+                <div class="upload-zone" id="upload-zone-fechamento" data-accept=".csv,.xls,.xlsx" data-title="Planilha TOTVS / Protheus" data-desc="Arraste e solte o arquivo CSV ou Excel com os encargos por Centro de Custo">
+                    <input type="file" id="file-input-fechamento" accept=".csv, .xls, .xlsx" class="input-file-hidden">
+                    <label for="file-input-fechamento" class="btn-action">
+                        <svg
+                            class="lucide lucide-folder"
+                            xmlns="http://www.w3.org/2000/svg" width="1.2em" height="1.2em" style="vertical-align: middle;"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            stroke-width="2"
+                            stroke-linecap="round"
+                            stroke-linejoin="round"
+                            aria-hidden="true"
+                        >
+                            <path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" />
+                        </svg>
+                        Selecionar Planilha
+                    </label>
+                </div>
+
+                <div class="import-status-container" id="import-status-fechamento" style="display: none; margin-top: 15px;">
+                    <h4>Arquivo Carregado:</h4>
+                    <ul id="lista-arquivos-fechamento" class="file-status-list"></ul>
+                </div>
             </div>
 
-            <div class="import-status-container" id="import-status-fechamento" style="display: none; margin-top: 15px;">
-                <h4>Arquivo Carregado:</h4>
-                <ul id="lista-arquivos-fechamento" class="file-status-list"></ul>
+            <div class="module-card" style="margin-bottom: 0;">
+                <h3>2. Relatório de Débitos - DCTFWeb</h3>
+                <p class="subtitle">Selecione o PDF da DCTFWeb para cruzar os valores (.pdf)</p>
+
+                <div class="upload-zone" id="upload-zone-dctfweb" data-accept=".pdf" data-title="PDF DCTFWeb" data-desc="Arraste e solte o Relatório de Débitos da DCTFWeb (PDF)">
+                    <input type="file" id="file-input-dctfweb" accept=".pdf" class="input-file-hidden">
+                    <label for="file-input-dctfweb" class="btn-action">
+                        <svg
+                            class="lucide lucide-file-text"
+                            xmlns="http://www.w3.org/2000/svg" width="1.2em" height="1.2em" style="vertical-align: middle;"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            stroke-width="2"
+                            stroke-linecap="round"
+                            stroke-linejoin="round"
+                            aria-hidden="true"
+                        >
+                            <path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z" />
+                            <path d="M14 2v4a2 2 0 0 0 2 2h4" />
+                            <path d="M10 9H8" />
+                            <path d="M16 13H8" />
+                            <path d="M16 17H8" />
+                        </svg>
+                        Selecionar PDF DCTFWeb
+                    </label>
+                </div>
+
+                <div class="import-status-container" id="import-status-dctfweb" style="display: none; margin-top: 15px;">
+                    <h4>PDF Carregado:</h4>
+                    <ul id="lista-arquivos-dctfweb" class="file-status-list"></ul>
+                </div>
             </div>
+        </section>
+
+        <section id="cruzamento-section" class="module-card" style="display: none; text-align: left;">
+            <div style="display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; margin-bottom: 12px;">
+                <div>
+                    <h3 style="margin-bottom: 4px;">Cruzamento: TOTVS / Protheus × DCTFWeb</h3>
+                    <p class="subtitle" id="cruzamento-meta" style="margin: 0;"></p>
+                </div>
+                <span id="cruzamento-badge-geral" style="font-weight: 700; font-size: 0.95rem;"></span>
+            </div>
+
+            <div class="table-responsive">
+                <table class="data-table" id="tabela-cruzamento">
+                    <thead>
+                        <tr>
+                            <th>Item</th>
+                            <th style="text-align: right;">Protheus (R$)</th>
+                            <th style="text-align: right;">DCTFWeb (R$)</th>
+                            <th style="text-align: right;">Diferença (R$)</th>
+                            <th style="text-align: center;">Status</th>
+                        </tr>
+                    </thead>
+                    <tbody id="tabela-cruzamento-body"></tbody>
+                    <tfoot id="tabela-cruzamento-foot"></tfoot>
+                </table>
+            </div>
+
+            <p id="cruzamento-irrf-info" style="display: none; margin: 12px 0 0 0; font-size: 0.9rem; color: var(--cor-texto-secundario, #64748b);"></p>
         </section>
 
         <section id="meta-fechamento" class="module-card" style="display: none; text-align: left;">

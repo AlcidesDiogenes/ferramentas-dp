@@ -10,6 +10,18 @@ document.addEventListener('DOMContentLoaded', () => {
     const statusContainer = document.getElementById('import-status-fechamento');
     const listaArquivos = document.getElementById('lista-arquivos-fechamento');
 
+    const fileInputDctfweb = document.getElementById('file-input-dctfweb');
+    const uploadZoneDctfweb = document.getElementById('upload-zone-dctfweb');
+    const statusContainerDctfweb = document.getElementById('import-status-dctfweb');
+    const listaArquivosDctfweb = document.getElementById('lista-arquivos-dctfweb');
+
+    const cruzamentoSection = document.getElementById('cruzamento-section');
+    const cruzamentoMeta = document.getElementById('cruzamento-meta');
+    const cruzamentoBadgeGeral = document.getElementById('cruzamento-badge-geral');
+    const tabelaCruzamentoBody = document.getElementById('tabela-cruzamento-body');
+    const tabelaCruzamentoFoot = document.getElementById('tabela-cruzamento-foot');
+    const cruzamentoIrrfInfo = document.getElementById('cruzamento-irrf-info');
+
     const metaSection = document.getElementById('meta-fechamento');
     const metaFilial = document.getElementById('meta-filial');
     const metaDtRef = document.getElementById('meta-dtref');
@@ -29,6 +41,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const btnExportarExcel = document.getElementById('btn-exportar-excel');
 
     let ultimoResultado = null;
+    let ultimoResultadoDctfweb = null;
+    let ultimoCruzamento = null;
 
     function formatarMoeda(valor) {
         return Number(valor || 0).toLocaleString('pt-BR', {
@@ -291,10 +305,204 @@ document.addEventListener('DOMContentLoaded', () => {
 
             renderizarKpis(resultado);
             renderizarTabela(resultado, filtroCc.value);
+            atualizarCruzamento();
             notificar('Planilha analisada com sucesso!', 'success');
         } catch (err) {
             listaArquivos.innerHTML = `<li><span>${file.name}</span> <span style="color: var(--cor-text-danger, #dc2626);">Falha ao ler arquivo</span></li>`;
             notificar(err.message || 'Erro ao processar arquivo.', 'error');
+        }
+    }
+
+    async function extrairTextoPdfPorLinhas(file) {
+        if (typeof pdfjsLib === 'undefined') {
+            throw new Error('Biblioteca PDF.js ainda não carregada. Tente novamente em instantes.');
+        }
+
+        if (pdfjsLib.GlobalWorkerOptions && !pdfjsLib.GlobalWorkerOptions.workerSrc) {
+            pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+        }
+
+        const buffer = await file.arrayBuffer();
+        const pdf = await pdfjsLib.getDocument({ data: new Uint8Array(buffer) }).promise;
+        const linhasTotais = [];
+
+        for (let pageNum = 1; pageNum <= pdf.numPages; pageNum++) {
+            const page = await pdf.getPage(pageNum);
+            const textContent = await page.getTextContent();
+            const gruposY = new Map();
+
+            for (const item of textContent.items) {
+                const texto = String(item.str || '').trim();
+                if (!texto) continue;
+                const y = Math.round((item.transform[5] || 0) / 3) * 3;
+                if (!gruposY.has(y)) gruposY.set(y, []);
+                gruposY.get(y).push({ x: item.transform[4] || 0, str: texto });
+            }
+
+            const ysOrdenados = Array.from(gruposY.keys()).sort((a, b) => b - a);
+            for (const y of ysOrdenados) {
+                const itensLinha = gruposY.get(y).sort((a, b) => a.x - b.x);
+                linhasTotais.push(itensLinha.map((i) => i.str).join(' '));
+            }
+        }
+
+        return linhasTotais.join('\n');
+    }
+
+    function atualizarCruzamento() {
+        if (!ultimoResultado || !ultimoResultado.valido || !ultimoResultadoDctfweb || !ultimoResultadoDctfweb.valido) {
+            cruzamentoSection.style.display = 'none';
+            ultimoCruzamento = null;
+            return;
+        }
+
+        const cruzamento = window.TotvsFechamentoParser.cruzarProtheusDctfweb(ultimoResultado, ultimoResultadoDctfweb);
+        ultimoCruzamento = cruzamento;
+        if (!cruzamento) {
+            cruzamentoSection.style.display = 'none';
+            return;
+        }
+
+        const metaParts = [];
+        if (ultimoResultadoDctfweb.metadados.contribuinte) metaParts.push(ultimoResultadoDctfweb.metadados.contribuinte);
+        if (ultimoResultadoDctfweb.metadados.cnpj) metaParts.push(`CNPJ: ${ultimoResultadoDctfweb.metadados.cnpj}`);
+        if (ultimoResultadoDctfweb.metadados.periodoApuracao) metaParts.push(`PA: ${ultimoResultadoDctfweb.metadados.periodoApuracao}`);
+        cruzamentoMeta.textContent = metaParts.join(' • ') || 'Comparação entre valores consolidados';
+
+        cruzamentoBadgeGeral.textContent =
+            cruzamento.statusGeral === 'Igual'
+                ? 'Valores Iguais'
+                : `${cruzamento.qtdDivergencias} divergência(s) encontrada(s)`;
+        cruzamentoBadgeGeral.style.color =
+            cruzamento.statusGeral === 'Igual'
+                ? 'var(--cor-text-success, #16a34a)'
+                : 'var(--cor-text-danger, #dc2626)';
+
+        tabelaCruzamentoBody.innerHTML = '';
+        cruzamento.itens.forEach((item) => {
+            const tr = document.createElement('tr');
+
+            const tdLabel = document.createElement('td');
+            tdLabel.textContent = item.label;
+
+            const tdPro = document.createElement('td');
+            tdPro.textContent = formatarMoeda(item.protheus);
+            tdPro.style.textAlign = 'right';
+            tdPro.style.fontVariantNumeric = 'tabular-nums';
+
+            const tdDctf = document.createElement('td');
+            tdDctf.textContent = formatarMoeda(item.dctfweb);
+            tdDctf.style.textAlign = 'right';
+            tdDctf.style.fontVariantNumeric = 'tabular-nums';
+
+            const tdDif = document.createElement('td');
+            const sinal = item.diferenca > 0 ? '+' : '';
+            tdDif.textContent = sinal + formatarMoeda(item.diferenca);
+            tdDif.style.textAlign = 'right';
+            tdDif.style.fontVariantNumeric = 'tabular-nums';
+            tdDif.style.fontWeight = item.diferenca === 0 ? '400' : '700';
+            tdDif.style.color =
+                item.diferenca === 0
+                    ? 'var(--cor-texto-secundario, #64748b)'
+                    : 'var(--cor-text-danger, #dc2626)';
+
+            const tdStatus = document.createElement('td');
+            tdStatus.textContent = item.status;
+            tdStatus.style.textAlign = 'center';
+            tdStatus.style.fontWeight = '700';
+            tdStatus.style.color =
+                item.status === 'Igual'
+                    ? 'var(--cor-text-success, #16a34a)'
+                    : 'var(--cor-text-danger, #dc2626)';
+
+            tr.appendChild(tdLabel);
+            tr.appendChild(tdPro);
+            tr.appendChild(tdDctf);
+            tr.appendChild(tdDif);
+            tr.appendChild(tdStatus);
+            tabelaCruzamentoBody.appendChild(tr);
+        });
+
+        tabelaCruzamentoFoot.innerHTML = '';
+        const trFoot = document.createElement('tr');
+        trFoot.style.fontWeight = '700';
+        trFoot.style.backgroundColor = 'var(--cor-card-subtle-bg, #f8fafc)';
+
+        const tdTotLabel = document.createElement('td');
+        tdTotLabel.textContent = 'Total Previdenciário';
+
+        const tdTotPro = document.createElement('td');
+        tdTotPro.textContent = formatarMoeda(cruzamento.totalProtheus);
+        tdTotPro.style.textAlign = 'right';
+        tdTotPro.style.fontVariantNumeric = 'tabular-nums';
+
+        const tdTotDctf = document.createElement('td');
+        tdTotDctf.textContent = formatarMoeda(cruzamento.totalDctfweb);
+        tdTotDctf.style.textAlign = 'right';
+        tdTotDctf.style.fontVariantNumeric = 'tabular-nums';
+
+        const tdTotDif = document.createElement('td');
+        const sinalTot = cruzamento.diferencaTotal > 0 ? '+' : '';
+        tdTotDif.textContent = sinalTot + formatarMoeda(cruzamento.diferencaTotal);
+        tdTotDif.style.textAlign = 'right';
+        tdTotDif.style.fontVariantNumeric = 'tabular-nums';
+        tdTotDif.style.color =
+            cruzamento.diferencaTotal === 0
+                ? 'var(--cor-text-success, #16a34a)'
+                : 'var(--cor-text-danger, #dc2626)';
+
+        const tdTotStatus = document.createElement('td');
+        tdTotStatus.textContent = cruzamento.diferencaTotal === 0 && cruzamento.qtdDivergencias === 0 ? 'Igual' : 'Divergente';
+        tdTotStatus.style.textAlign = 'center';
+        tdTotStatus.style.color =
+            cruzamento.statusGeral === 'Igual'
+                ? 'var(--cor-text-success, #16a34a)'
+                : 'var(--cor-text-danger, #dc2626)';
+
+        trFoot.appendChild(tdTotLabel);
+        trFoot.appendChild(tdTotPro);
+        trFoot.appendChild(tdTotDctf);
+        trFoot.appendChild(tdTotDif);
+        trFoot.appendChild(tdTotStatus);
+        tabelaCruzamentoFoot.appendChild(trFoot);
+
+        if (cruzamento.irrfDctfweb > 0) {
+            cruzamentoIrrfInfo.style.display = 'block';
+            cruzamentoIrrfInfo.textContent = `Informativo DCTFWeb — IRRF apurado no documento: R$ ${formatarMoeda(cruzamento.irrfDctfweb)} (não incluso no relatório de GPS/Encargos do Protheus).`;
+        } else {
+            cruzamentoIrrfInfo.style.display = 'none';
+        }
+
+        cruzamentoSection.style.display = 'block';
+    }
+
+    async function processarArquivoDctfweb(file) {
+        if (!file) return;
+
+        statusContainerDctfweb.style.display = 'block';
+        listaArquivosDctfweb.innerHTML = `<li><span>${file.name}</span> <span style="color: var(--cor-texto-secundario, #64748b);">Processando PDF...</span></li>`;
+
+        try {
+            const texto = await extrairTextoPdfPorLinhas(file);
+            const resultado = window.TotvsFechamentoParser.parseDctfwebTexto(texto);
+
+            if (!resultado.valido) {
+                listaArquivosDctfweb.innerHTML = `<li><span>${file.name}</span> <span style="color: var(--cor-text-danger, #dc2626);">Erro: ${resultado.erro}</span></li>`;
+                ultimoResultadoDctfweb = null;
+                atualizarCruzamento();
+                notificar(resultado.erro, 'error');
+                return;
+            }
+
+            ultimoResultadoDctfweb = resultado;
+            listaArquivosDctfweb.innerHTML = `<li><span>${file.name}</span> <span style="color: var(--cor-text-success, #16a34a);">${resultado.debitos.length} débito(s) lido(s)</span></li>`;
+            atualizarCruzamento();
+            notificar('PDF da DCTFWeb lido com sucesso!', 'success');
+        } catch (err) {
+            listaArquivosDctfweb.innerHTML = `<li><span>${file.name}</span> <span style="color: var(--cor-text-danger, #dc2626);">Falha ao ler PDF</span></li>`;
+            ultimoResultadoDctfweb = null;
+            atualizarCruzamento();
+            notificar(err.message || 'Erro ao processar PDF da DCTFWeb.', 'error');
         }
     }
 
@@ -319,6 +527,31 @@ document.addEventListener('DOMContentLoaded', () => {
             uploadZone.classList.remove('dragover');
             if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]) {
                 processarArquivo(e.dataTransfer.files[0]);
+            }
+        });
+    }
+
+    if (fileInputDctfweb) {
+        fileInputDctfweb.addEventListener('change', (e) => {
+            if (e.target.files && e.target.files[0]) {
+                processarArquivoDctfweb(e.target.files[0]);
+            }
+        });
+    }
+
+    if (uploadZoneDctfweb) {
+        uploadZoneDctfweb.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            uploadZoneDctfweb.classList.add('dragover');
+        });
+        uploadZoneDctfweb.addEventListener('dragleave', () => {
+            uploadZoneDctfweb.classList.remove('dragover');
+        });
+        uploadZoneDctfweb.addEventListener('drop', (e) => {
+            e.preventDefault();
+            uploadZoneDctfweb.classList.remove('dragover');
+            if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]) {
+                processarArquivoDctfweb(e.dataTransfer.files[0]);
             }
         });
     }
@@ -385,6 +618,26 @@ document.addEventListener('DOMContentLoaded', () => {
             ];
             const wsDetalhe = XLSX.utils.aoa_to_sheet([detalheHeader, ...detalheRows, detalheTotal]);
             XLSX.utils.book_append_sheet(wb, wsDetalhe, 'Por Centro de Custo');
+
+            if (ultimoCruzamento) {
+                const cruzHeader = ['Item', 'Protheus', 'DCTFWeb', 'Diferença', 'Status'];
+                const cruzRows = ultimoCruzamento.itens.map((item) => [
+                    item.label,
+                    item.protheus,
+                    item.dctfweb,
+                    item.diferenca,
+                    item.status
+                ]);
+                const cruzTotal = [
+                    'Total Previdenciário',
+                    ultimoCruzamento.totalProtheus,
+                    ultimoCruzamento.totalDctfweb,
+                    ultimoCruzamento.diferencaTotal,
+                    ultimoCruzamento.statusGeral
+                ];
+                const wsCruz = XLSX.utils.aoa_to_sheet([cruzHeader, ...cruzRows, cruzTotal]);
+                XLSX.utils.book_append_sheet(wb, wsCruz, 'Cruzamento DCTFWeb');
+            }
 
             const sufixoData = (ultimoResultado.metadados.dtRef || '').replace(/\//g, '-') || 'totvs';
             XLSX.writeFile(wb, `analise-fechamento-${sufixoData}.xlsx`);

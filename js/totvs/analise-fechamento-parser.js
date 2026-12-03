@@ -289,9 +289,328 @@
         };
     }
 
+    /**
+     * Classifica um código/descrição de débito da DCTFWeb para o cruzamento.
+     */
+    function classificarDebitoDctfweb(codigo, descricao, grupoAtual) {
+        const descNorm = normalizarTexto(descricao);
+        const grupoNorm = normalizarTexto(grupoAtual);
+
+        if (codigo.startsWith('0561') || codigo.startsWith('0588') || codigo.startsWith('3562') || grupoNorm.includes('irrf') || descNorm.startsWith('irrf')) {
+            return 'irrf';
+        }
+        if (codigo.startsWith('1082') || codigo.startsWith('1099') || descNorm.includes('segurados') || grupoNorm.includes('segurados')) {
+            return 'desInss';
+        }
+        if (codigo.startsWith('1646') || descNorm.includes('gilrat')) {
+            return 'acTrab';
+        }
+        if (
+            grupoNorm.includes('outras entidades') ||
+            descNorm.includes('terceiros') ||
+            /^(1170|1176|1181|1184|1191|1196|1200|1205|1213|1162)-/.test(codigo)
+        ) {
+            return 'tercei';
+        }
+        if (descNorm.includes('contribuintes individuais') || descNorm.includes('autonomo') || descNorm.includes('pro-labore')) {
+            return 'autPro20';
+        }
+        if (codigo.startsWith('1138') || descNorm.includes('patronal') || grupoNorm.includes('patronal')) {
+            return 'empresa';
+        }
+        return 'outros';
+    }
+
+    /**
+     * Faz o parsing do texto extraído do PDF "Relatório de Débitos - DCTFWeb".
+     * @param {string} textoCompleto
+     */
+    function parseDctfwebTexto(textoCompleto) {
+        const texto = String(textoCompleto || '').replace(/\r/g, '\n');
+        if (!texto.trim()) {
+            return {
+                valido: false,
+                erro: 'O PDF da DCTFWeb está vazio ou não possui texto selecionável.',
+                metadados: { contribuinte: '', cnpj: '', periodoApuracao: '', recibo: '' },
+                debitos: [],
+                resumo: {
+                    desInss: 0,
+                    empresa: 0,
+                    autPro20: 0,
+                    acTrab: 0,
+                    tercei: 0,
+                    salFam: 0,
+                    matern: 0,
+                    irrf: 0,
+                    totalPrevidenciario: 0
+                }
+            };
+        }
+
+        const metadados = { contribuinte: '', cnpj: '', periodoApuracao: '', recibo: '' };
+
+        const matchCnpj = texto.match(/CNPJ\s+(\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2})/i);
+        if (matchCnpj) metadados.cnpj = matchCnpj[1].trim();
+
+        const matchContrib = texto.match(/Nome do Contribuinte\s+(.+?)\s+CNPJ/i);
+        if (matchContrib) metadados.contribuinte = matchContrib[1].trim();
+
+        const matchPa = texto.match(/Per[ií]odo de Apura[cç][aã]o\s+(\d{2}\/\d{4})/i);
+        if (matchPa) metadados.periodoApuracao = matchPa[1].trim();
+
+        const matchRecibo = texto.match(/N[uú]mero do Recibo\s+([0-9.\-]+)/i);
+        if (matchRecibo) metadados.recibo = matchRecibo[1].trim();
+
+        // Normaliza múltiplos espaços/quebras de linha para facilitar captura de cada código XXXX-XX
+        const linhas = texto.split('\n').map((l) => l.trim()).filter(Boolean);
+        let grupoAtual = '';
+        const blocos = [];
+        let blocoAtual = null;
+
+        for (const linha of linhas) {
+            const matchGrupo = linha.match(/^Grupo:\s*(.+)$/i);
+            if (matchGrupo) {
+                grupoAtual = matchGrupo[1].trim();
+                if (blocoAtual) {
+                    blocos.push(blocoAtual);
+                    blocoAtual = null;
+                }
+                continue;
+            }
+
+            if (/^\d{4}-\d{2}\b/.test(linha)) {
+                if (blocoAtual) blocos.push(blocoAtual);
+                blocoAtual = { grupo: grupoAtual, texto: linha };
+            } else if (blocoAtual) {
+                // Evita incorporar cabeçalhos de página repetidos dentro de um bloco
+                if (/^(MINIST[EÉ]RIO|SECRETARIA|RELAT[ÓO]RIO|C[óo]digo\s+Descri[cç][aã]o|Nome do Contribuinte)/i.test(linha)) {
+                    blocos.push(blocoAtual);
+                    blocoAtual = null;
+                } else {
+                    blocoAtual.texto += ' ' + linha;
+                }
+            }
+        }
+        if (blocoAtual) blocos.push(blocoAtual);
+
+        const debitos = [];
+        const resumoCentavos = {
+            desInss: 0,
+            empresa: 0,
+            autPro20: 0,
+            acTrab: 0,
+            tercei: 0,
+            salFam: 0,
+            matern: 0,
+            irrf: 0
+        };
+
+        const regexDebito = /^(\d{4}-\d{2})\s+(.+?)\s+(\d{2}\/\d{4})\s+((?:-?[\d.]*,\d{2}\s*){2,10})/;
+
+        for (const bloco of blocos) {
+            const match = bloco.texto.replace(/\s+/g, ' ').match(regexDebito);
+            if (!match) continue;
+
+            const codigo = match[1];
+            const descricao = match[2].trim();
+            const paDebito = match[3];
+            const numerosStr = match[4].trim().split(/\s+/);
+            const numerosCentavos = numerosStr.map((n) => parseParaCentavos(n));
+
+            const valorOriginalCentavos = numerosCentavos[0] || 0;
+            const salFamCentavos = numerosCentavos.length >= 10 ? (numerosCentavos[5] || 0) : 0;
+            const maternCentavos = numerosCentavos.length >= 10 ? (numerosCentavos[6] || 0) : 0;
+            const saldoPagarCentavos = numerosCentavos[numerosCentavos.length - 1] || 0;
+
+            const categoria = classificarDebitoDctfweb(codigo, descricao, bloco.grupo);
+
+            if (resumoCentavos[categoria] !== undefined) {
+                resumoCentavos[categoria] += valorOriginalCentavos;
+            }
+            if (categoria !== 'irrf') {
+                resumoCentavos.salFam += salFamCentavos;
+                resumoCentavos.matern += maternCentavos;
+            }
+
+            debitos.push({
+                grupo: bloco.grupo,
+                codigo,
+                descricao,
+                paDebito,
+                categoria,
+                valorOriginal: valorOriginalCentavos / 100,
+                salFam: salFamCentavos / 100,
+                matern: maternCentavos / 100,
+                saldoPagar: saldoPagarCentavos / 100
+            });
+        }
+
+        if (debitos.length === 0) {
+            return {
+                valido: false,
+                erro: 'Nenhum débito (código XXXX-XX) foi reconhecido no PDF da DCTFWeb.',
+                metadados,
+                debitos: [],
+                resumo: {
+                    desInss: 0,
+                    empresa: 0,
+                    autPro20: 0,
+                    acTrab: 0,
+                    tercei: 0,
+                    salFam: 0,
+                    matern: 0,
+                    irrf: 0,
+                    totalPrevidenciario: 0
+                }
+            };
+        }
+
+        const totalPrevidenciarioCentavos =
+            resumoCentavos.desInss +
+            resumoCentavos.empresa +
+            resumoCentavos.autPro20 +
+            resumoCentavos.acTrab +
+            resumoCentavos.tercei;
+
+        return {
+            valido: true,
+            erro: null,
+            metadados,
+            debitos,
+            resumo: {
+                desInss: resumoCentavos.desInss / 100,
+                empresa: resumoCentavos.empresa / 100,
+                autPro20: resumoCentavos.autPro20 / 100,
+                acTrab: resumoCentavos.acTrab / 100,
+                tercei: resumoCentavos.tercei / 100,
+                salFam: resumoCentavos.salFam / 100,
+                matern: resumoCentavos.matern / 100,
+                irrf: resumoCentavos.irrf / 100,
+                totalPrevidenciario: totalPrevidenciarioCentavos / 100
+            }
+        };
+    }
+
+    /**
+     * Realiza o cruzamento entre os totais do TOTVS Protheus e o Relatório de Débitos da DCTFWeb.
+     */
+    function cruzarProtheusDctfweb(resProtheus, resDctfweb) {
+        if (!resProtheus || !resProtheus.valido || !resDctfweb || !resDctfweb.valido) {
+            return null;
+        }
+
+        const p = resProtheus.totaisGerais;
+        const d = resDctfweb.resumo;
+
+        const regrasComparacao = [
+            {
+                key: 'desInss',
+                label: 'Des.INSS × CP Segurados (1082-01)',
+                protheus: p.desInss || 0,
+                dctfweb: d.desInss || 0,
+                sempreExibir: true,
+                compoeTotal: true
+            },
+            {
+                key: 'empresa',
+                label: 'Empresa × CP Patronal (1138-01)',
+                protheus: p.empresa || 0,
+                dctfweb: d.empresa || 0,
+                sempreExibir: true,
+                compoeTotal: true
+            },
+            {
+                key: 'autPro20',
+                label: 'Aut/Pro 20% × CP Patronal Indiv.',
+                protheus: p.autPro20 || 0,
+                dctfweb: d.autPro20 || 0,
+                sempreExibir: false,
+                compoeTotal: true
+            },
+            {
+                key: 'acTrab',
+                label: 'Ac.Trab. × GILRAT Ajustado (1646-01)',
+                protheus: p.acTrab || 0,
+                dctfweb: d.acTrab || 0,
+                sempreExibir: true,
+                compoeTotal: true
+            },
+            {
+                key: 'tercei',
+                label: 'Tercei. × Outras Entidades (Terceiros)',
+                protheus: p.tercei || 0,
+                dctfweb: d.tercei || 0,
+                sempreExibir: true,
+                compoeTotal: true
+            },
+            {
+                key: 'salFam',
+                label: 'Sal.Fam. × Dedução Salário-Família',
+                protheus: p.salFam || 0,
+                dctfweb: d.salFam || 0,
+                sempreExibir: false,
+                compoeTotal: false
+            },
+            {
+                key: 'matern',
+                label: 'Matern. × Dedução Salário-Maternidade',
+                protheus: p.matern || 0,
+                dctfweb: d.matern || 0,
+                sempreExibir: false,
+                compoeTotal: false
+            }
+        ];
+
+        const itens = [];
+        let totalProtheusCentavos = 0;
+        let totalDctfwebCentavos = 0;
+        let divergencias = 0;
+
+        for (const r of regrasComparacao) {
+            const pCent = Math.round(r.protheus * 100);
+            const dCent = Math.round(r.dctfweb * 100);
+            const difCent = dCent - pCent;
+
+            if (!r.sempreExibir && pCent === 0 && dCent === 0) {
+                continue;
+            }
+
+            if (r.compoeTotal) {
+                totalProtheusCentavos += pCent;
+                totalDctfwebCentavos += dCent;
+            }
+
+            const status = difCent === 0 ? 'Igual' : 'Divergente';
+            if (status === 'Divergente') divergencias++;
+
+            itens.push({
+                key: r.key,
+                label: r.label,
+                protheus: pCent / 100,
+                dctfweb: dCent / 100,
+                diferenca: difCent / 100,
+                status
+            });
+        }
+
+        const diferencaTotalCentavos = totalDctfwebCentavos - totalProtheusCentavos;
+
+        return {
+            itens,
+            totalProtheus: totalProtheusCentavos / 100,
+            totalDctfweb: totalDctfwebCentavos / 100,
+            diferencaTotal: diferencaTotalCentavos / 100,
+            statusGeral: divergencias === 0 && diferencaTotalCentavos === 0 ? 'Igual' : 'Divergente',
+            qtdDivergencias: divergencias,
+            irrfDctfweb: d.irrf || 0
+        };
+    }
+
     return {
         COLUNAS_FECHAMENTO,
         parseParaCentavos,
-        parseFechamentoRows
+        parseFechamentoRows,
+        parseDctfwebTexto,
+        cruzarProtheusDctfweb
     };
 }));

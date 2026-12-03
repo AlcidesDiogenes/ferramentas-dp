@@ -5,7 +5,9 @@ import '../js/totvs/analise-fechamento-parser.js';
 const {
     COLUNAS_FECHAMENTO,
     parseParaCentavos,
-    parseFechamentoRows
+    parseFechamentoRows,
+    parseDctfwebTexto,
+    cruzarProtheusDctfweb
 } = globalThis.TotvsFechamentoParser;
 
 function parseCsvSimples(csvText) {
@@ -112,4 +114,62 @@ test('parseFechamentoRows retorna erro amigável para planilha vazia ou inválid
     const invalido = parseFechamentoRows([['Coluna A', 'Coluna B'], ['1', '2']]);
     assert.equal(invalido.valido, false);
     assert.ok(invalido.erro.includes('Total dos Encargos do Centro de Custo'));
+});
+
+test('parseDctfwebTexto e cruzarProtheusDctfweb identificam valores iguais e divergências de centavos', () => {
+    const textoDctfweb = `
+MINISTÉRIO DA FAZENDA
+SECRETARIA ESPECIAL DA RECEITA FEDERAL DO BRASIL
+RELATÓRIO DE DÉBITOS - DCTFWeb
+Nome do Contribuinte EMPRESA EXEMPLO LTDA CNPJ 00.000.000/0001-00
+Período de Apuração 11/2026 Número do Recibo
+Grupo: CONTRIBUIÇÃO PREVIDENCIÁRIA SEGURADOS
+1082-01 CP SEGURADOS - EMPREGADOS/AVULSO 11/2026 10.074,65 0,00 0,00 0,00 0,00 0,00 0,00 0,00 0,00 10.074,65
+Grupo: CONTRIBUIÇÃO PREVIDENCIÁRIA PATRONAL
+1138-01 CP PATRONAL - EMPREGADOS/AVULSOS 11/2026 23.979,67 0,00 0,00 0,00 0,00 0,00 0,00 0,00 0,00 23.979,67
+1646-01 CP PATRONAL - GILRAT AJUSTADO 11/2026 1.798,47 0,00 0,00 0,00 0,00 0,00 0,00 0,00 0,00 1.798,47
+Grupo: CONTRIBUIÇÃO PARA OUTRAS ENTIDADES E FUNDOS
+1170-01 CP TERCEIROS - SALÁRIO EDUCAÇÃO 11/2026 2.997,45 0,00 0,00 0,00 0,00 0,00 0,00 0,00 0,00 2.997,45
+1176-01 CP TERCEIROS - INCRA 11/2026 239,79 0,00 0,00 0,00 0,00 0,00 0,00 0,00 0,00 239,79
+1181-01 CP TERCEIROS - SENAI 11/2026 1.198,98 0,00 0,00 0,00 0,00 0,00 0,00 0,00 0,00 1.198,98
+1184-01 CP TERCEIROS - SESI 11/2026 1.798,47 0,00 0,00 0,00 0,00 0,00 0,00 0,00 0,00 1.798,47
+1200-01 CP TERCEIROS - SEBRAE 11/2026 719,39 0,00 0,00 0,00 0,00 0,00 0,00 0,00 0,00 719,39
+Grupo: IRRF
+0561-07 IRRF - RD TRB ASSAL PAÍS/AUS NO EXT A SERV PAÍS 11/2026 7.617,35 0,00 0,00 0,00 0,00 0,00 0,00 0,00 0,00 7.617,35
+`;
+
+    const dctf = parseDctfwebTexto(textoDctfweb);
+    assert.equal(dctf.valido, true);
+    assert.equal(dctf.metadados.periodoApuracao, '11/2026');
+    assert.equal(dctf.resumo.desInss, 10074.65);
+    assert.equal(dctf.resumo.empresa, 23979.67);
+    assert.equal(dctf.resumo.acTrab, 1798.47);
+    assert.equal(dctf.resumo.tercei, 6954.08);
+    assert.equal(dctf.resumo.irrf, 7617.35);
+    assert.equal(dctf.resumo.totalPrevidenciario, 42806.87);
+
+    const protheusMock = {
+        valido: true,
+        totaisGerais: {
+            desInss: 10074.65,
+            empresa: 23979.65,
+            autPro20: 0,
+            acTrab: 1798.49,
+            tercei: 6954.07,
+            salFam: 0,
+            matern: 0
+        }
+    };
+
+    const cruzamento = cruzarProtheusDctfweb(protheusMock, dctf);
+    assert.equal(cruzamento.statusGeral, 'Divergente');
+    assert.equal(cruzamento.qtdDivergencias, 3);
+    assert.equal(cruzamento.totalProtheus, 42806.86);
+    assert.equal(cruzamento.totalDctfweb, 42806.87);
+    assert.equal(cruzamento.diferencaTotal, 0.01);
+    assert.equal(cruzamento.irrfDctfweb, 7617.35);
+    assert.equal(cruzamento.itens.find((i) => i.key === 'desInss').status, 'Igual');
+    assert.equal(cruzamento.itens.find((i) => i.key === 'empresa').diferenca, 0.02);
+    assert.equal(cruzamento.itens.find((i) => i.key === 'acTrab').diferenca, -0.02);
+    assert.equal(cruzamento.itens.find((i) => i.key === 'tercei').diferenca, 0.01);
 });
