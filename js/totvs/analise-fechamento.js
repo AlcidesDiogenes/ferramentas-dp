@@ -15,6 +15,9 @@ document.addEventListener('DOMContentLoaded', () => {
     const checkDirfEl = document.getElementById('check-dirf');
     const checkDctfwebEl = document.getElementById('check-dctfweb');
 
+    const guiaConsolidadaSection = document.getElementById('guia-consolidada-section');
+    const guiaConsolidadaGrid = document.getElementById('guia-consolidada-grid');
+
     const cruzamentoSection = document.getElementById('cruzamento-section');
     const cruzamentoMeta = document.getElementById('cruzamento-meta');
     const cruzamentoBadgeGeral = document.getElementById('cruzamento-badge-geral');
@@ -34,6 +37,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const metaQtdCc = document.getElementById('meta-qtd-cc');
 
     const resumoSection = document.getElementById('resumo-totais-section');
+    const totaisResumoMeta = document.getElementById('totais-resumo-meta');
     const kpiGrid = document.getElementById('totais-kpi-grid');
 
     const detalheSection = document.getElementById('detalhe-cc-section');
@@ -323,6 +327,10 @@ document.addEventListener('DOMContentLoaded', () => {
         const encargos = resultado.colunas.filter((c) => c.grupo === 'encargo');
         const abatimentos = resultado.colunas.filter((c) => c.grupo === 'abatimento');
 
+        if (totaisResumoMeta) {
+            totaisResumoMeta.textContent = `${resultado.centrosCusto.length} centro(s) de custo • Líquido INSS: R$ ${formatarMoeda(resultado.totalEncargos || 0)}`;
+        }
+
         tabelasGrid.appendChild(criarTabelaResumo('Bases', bases, resultado.totaisGerais));
         tabelasGrid.appendChild(
             criarTabelaResumo('Encargos', encargos, resultado.totaisGerais, {
@@ -429,10 +437,56 @@ document.addEventListener('DOMContentLoaded', () => {
             dirfResumoSection.style.display = 'none';
             return;
         }
-        dirfMeta.textContent = `${resultado.colaboradores.length} lançamento(s) identificado(s)`;
+        dirfMeta.textContent = `${resultado.colaboradores.length} lançamento(s) • Tot.IR: R$ ${formatarMoeda(resultado.totais.totIr)}`;
         dirfTotBase.textContent = formatarMoeda(resultado.totais.totBase);
         dirfTotIr.textContent = formatarMoeda(resultado.totais.totIr);
         dirfResumoSection.style.display = 'block';
+    }
+
+    function renderizarGuiaConsolidada() {
+        const temGps = Boolean(ultimoResultadoGps && ultimoResultadoGps.valido);
+        const temDirf = Boolean(ultimoResultadoDirf && ultimoResultadoDirf.valido);
+
+        if (!temGps && !temDirf) {
+            guiaConsolidadaSection.style.display = 'none';
+            return;
+        }
+
+        const inssBrutoCent = temGps ? Math.round((ultimoResultadoGps.totalEncargosBruto || 0) * 100) : 0;
+        const abatimentosCent = temGps ? Math.round((ultimoResultadoGps.totalAbatimentos || 0) * 100) : 0;
+        const inssLiquidoCent = inssBrutoCent - abatimentosCent;
+        const irrfCent = temDirf ? Math.round((ultimoResultadoDirf.totais.totIr || 0) * 100) : 0;
+        const valorGuiaCent = inssLiquidoCent + irrfCent;
+
+        guiaConsolidadaGrid.innerHTML = '';
+
+        const cardInss = criarCardSintese(
+            temGps ? 'INSS Líquido (GPS - Abatimentos)' : 'INSS Líquido (Aguardando GPS)',
+            inssLiquidoCent / 100
+        );
+        if (temGps && abatimentosCent > 0) {
+            const sub = document.createElement('span');
+            sub.textContent = `Bruto R$ ${formatarMoeda(inssBrutoCent / 100)} − Abat. R$ ${formatarMoeda(abatimentosCent / 100)}`;
+            sub.style.cssText = 'font-size: 0.78rem; color: var(--cor-texto-secundario, #64748b);';
+            cardInss.appendChild(sub);
+        }
+        guiaConsolidadaGrid.appendChild(cardInss);
+
+        const cardIrrf = criarCardSintese(
+            temDirf ? '(+) IRRF (Dirf Mensal)' : '(+) IRRF (Aguardando Dirf)',
+            irrfCent / 100,
+            { prefixo: '+ ' }
+        );
+        guiaConsolidadaGrid.appendChild(cardIrrf);
+
+        const cardGuia = criarCardSintese(
+            'Valor Consolidado da Guia (INSS + IRRF)',
+            valorGuiaCent / 100,
+            { destaque: true }
+        );
+        guiaConsolidadaGrid.appendChild(cardGuia);
+
+        guiaConsolidadaSection.style.display = 'block';
     }
 
     function atualizarCruzamento() {
@@ -441,7 +495,8 @@ document.addEventListener('DOMContentLoaded', () => {
         const temDctf = Boolean(ultimoResultadoDctfweb && ultimoResultadoDctfweb.valido);
 
         if (!temDctf || (!temGps && !temDirf)) {
-            cruzamentoSection.style.display = 'none';
+            guiaConsolidadaSection.style.display = 'none';
+        cruzamentoSection.style.display = 'none';
             ultimoCruzamento = null;
             return;
         }
@@ -453,7 +508,8 @@ document.addEventListener('DOMContentLoaded', () => {
         );
         ultimoCruzamento = cruzamento;
         if (!cruzamento) {
-            cruzamentoSection.style.display = 'none';
+            guiaConsolidadaSection.style.display = 'none';
+        cruzamentoSection.style.display = 'none';
             return;
         }
 
@@ -678,6 +734,7 @@ document.addEventListener('DOMContentLoaded', () => {
             notificar(`Formato não suportado para "${file.name}". Use .csv, .xls, .xlsx ou .pdf.`, 'warning');
         }
 
+        renderizarGuiaConsolidada();
         atualizarCruzamento();
         atualizarVisibilidadeBotaoLimpar();
 
@@ -704,6 +761,7 @@ document.addEventListener('DOMContentLoaded', () => {
         atualizarCardChecklist(checkDirfEl, 'idle', 'Aguardando (opcional)');
         atualizarCardChecklist(checkDctfwebEl, 'idle', 'Aguardando (opcional)');
 
+        guiaConsolidadaSection.style.display = 'none';
         cruzamentoSection.style.display = 'none';
         dirfResumoSection.style.display = 'none';
         metaSection.style.display = 'none';

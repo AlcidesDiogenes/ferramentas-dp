@@ -82,6 +82,16 @@
             </div>
         </section>
 
+        <section id="guia-consolidada-section" class="module-card" style="display: none; text-align: left;">
+            <div style="display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; margin-bottom: 12px;">
+                <div>
+                    <h3 style="margin-bottom: 4px;">Consolidado da Guia (Previsão Protheus)</h3>
+                    <p class="subtitle" style="margin: 0;">Composição de como deve ser o valor final da guia somando INSS líquido e IRRF</p>
+                </div>
+            </div>
+            <div id="guia-consolidada-grid" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(195px, 1fr)); gap: 12px;"></div>
+        </section>
+
         <section id="cruzamento-section" class="module-card" style="display: none; text-align: left;">
             <div style="display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; margin-bottom: 12px;">
                 <div>
@@ -127,38 +137,48 @@
         </section>
 
         <section id="dirf-resumo-section" class="module-card" style="display: none; text-align: left;">
-            <div style="display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; margin-bottom: 12px;">
-                <div>
-                    <h3 style="margin-bottom: 4px;">Resumo Dirf Mensal (IRRF - Protheus)</h3>
-                    <p class="subtitle" id="dirf-meta" style="margin: 0;"></p>
+            <details id="dirf-details">
+                <summary style="cursor: pointer; list-style: none; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between;">
+                    <div>
+                        <h3 style="margin: 0 0 2px 0; display: inline-block;">Resumo Dirf Mensal (IRRF - Protheus)</h3>
+                        <p class="subtitle" id="dirf-meta" style="margin: 0;"></p>
+                    </div>
+                    <span style="font-size: 0.85rem; font-weight: 600; color: var(--cor-destaque, #2563eb);">Clique para expandir / recolher ▾</span>
+                </summary>
+                <div class="table-responsive" style="margin-top: 14px;">
+                    <table class="data-table">
+                        <thead>
+                            <tr>
+                                <th>Descrição</th>
+                                <th style="text-align: right;">Total (R$)</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr>
+                                <td>Base de Cálculo Total (Tot.Base)</td>
+                                <td id="dirf-tot-base" style="text-align: right; font-variant-numeric: tabular-nums;">0,00</td>
+                            </tr>
+                            <tr>
+                                <td>IRRF Total Retido (Tot.IR)</td>
+                                <td id="dirf-tot-ir" style="text-align: right; font-weight: 700; font-variant-numeric: tabular-nums;">0,00</td>
+                            </tr>
+                        </tbody>
+                    </table>
                 </div>
-            </div>
-            <div class="table-responsive">
-                <table class="data-table">
-                    <thead>
-                        <tr>
-                            <th>Descrição</th>
-                            <th style="text-align: right;">Total (R$)</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <tr>
-                            <td>Base de Cálculo Total (Tot.Base)</td>
-                            <td id="dirf-tot-base" style="text-align: right; font-variant-numeric: tabular-nums;">0,00</td>
-                        </tr>
-                        <tr>
-                            <td>IRRF Total Retido (Tot.IR)</td>
-                            <td id="dirf-tot-ir" style="text-align: right; font-weight: 700; font-variant-numeric: tabular-nums;">0,00</td>
-                        </tr>
-                    </tbody>
-                </table>
-            </div>
+            </details>
         </section>
 
         <section id="resumo-totais-section" class="module-card" style="display: none; text-align: left;">
-            <h3 style="margin-bottom: 6px;">Totais Gerais Consolidados</h3>
-            <p class="subtitle" style="margin-bottom: 18px;">Soma exata de todos os Centros de Custo identificados no arquivo</p>
-            <div id="totais-kpi-grid" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(185px, 1fr)); gap: 12px;"></div>
+            <details id="totais-details">
+                <summary style="cursor: pointer; list-style: none; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between;">
+                    <div>
+                        <h3 style="margin: 0 0 2px 0; display: inline-block;">Totais Gerais Consolidados</h3>
+                        <p class="subtitle" id="totais-resumo-meta" style="margin: 0;">Soma exata de todos os Centros de Custo identificados no arquivo</p>
+                    </div>
+                    <span style="font-size: 0.85rem; font-weight: 600; color: var(--cor-destaque, #2563eb);">Clique para expandir / recolher ▾</span>
+                </summary>
+                <div id="totais-kpi-grid" style="margin-top: 16px; display: grid; grid-template-columns: repeat(auto-fill, minmax(185px, 1fr)); gap: 12px;"></div>
+            </details>
         </section>
 
         <section id="detalhe-cc-section" class="module-card" style="display: none; text-align: left;">
