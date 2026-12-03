@@ -7,6 +7,7 @@ const {
     parseParaCentavos,
     parseFechamentoRows,
     parseDctfwebTexto,
+    parseDirfMensalRows,
     cruzarProtheusDctfweb
 } = globalThis.TotvsFechamentoParser;
 
@@ -172,4 +173,40 @@ Grupo: IRRF
     assert.equal(cruzamento.itens.find((i) => i.key === 'empresa').diferenca, 0.02);
     assert.equal(cruzamento.itens.find((i) => i.key === 'acTrab').diferenca, -0.02);
     assert.equal(cruzamento.itens.find((i) => i.key === 'tercei').diferenca, 0.01);
+});
+
+test('parseDirfMensalRows lê Dirf Mensal e cruza IRRF com DCTFWeb (mesmo sem GPS)', () => {
+    const csvDirf = `Dirf Mensal,,,,,,,,,,,,,,,,
+Fil.,C.Custo,Descricao,Matr.,Nome,Folha Bs.,Folha IR,Adiant.Bs.,Adiant.IR,Fer.Base,Fer.IR,13.Sal.Bs.,13.Sal.IR,PLR Bs.,PLR IR,Tot.Base,Tot.IR
+RP,140099,VENDAS (VP),000001,COLABORADOR TESTE 1,10251.2,1806.07,0,0,0,0,0,0,0,0,10251.2,1806.07
+RP,140099,VENDAS (VP),000002,COLABORADOR TESTE 2,14206.81,2998.14,0,0,0,0,0,0,0,0,14206.81,2998.14
+RP,140099,VENDAS (VP),000003,COLABORADOR TESTE 3,8468.86,1420.2,0,0,0,0,0,0,0,0,8468.86,1420.2
+RP,140099,VENDAS (VP),000004,COLABORADOR TESTE 4,8748.91,1392.94,0,0,0,0,0,0,0,0,8748.91,1392.94
+,,,,,,,,,,,,,,,41675.78,7617.35`;
+
+    const dirf = parseDirfMensalRows(parseCsvSimples(csvDirf));
+    assert.equal(dirf.valido, true);
+    assert.equal(dirf.colaboradores.length, 4);
+    assert.equal(dirf.totais.totBase, 41675.78);
+    assert.equal(dirf.totais.totIr, 7617.35);
+
+    const dctfMock = {
+        valido: true,
+        resumo: {
+            desInss: 0,
+            empresa: 0,
+            autPro20: 0,
+            acTrab: 0,
+            tercei: 0,
+            salFam: 0,
+            matern: 0,
+            irrf: 7617.35
+        }
+    };
+
+    const cruzamentoSoDirf = cruzarProtheusDctfweb(null, dctfMock, dirf);
+    assert.equal(cruzamentoSoDirf.statusGeral, 'Igual');
+    assert.equal(cruzamentoSoDirf.totalProtheus, 7617.35);
+    assert.equal(cruzamentoSoDirf.totalDctfweb, 7617.35);
+    assert.equal(cruzamentoSoDirf.diferencaTotal, 0);
 });

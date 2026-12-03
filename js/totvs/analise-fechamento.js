@@ -1,19 +1,19 @@
 // js/totvs/analise-fechamento.js
 /**
  * Controlador da página Análise de Fechamento (TOTVS / Protheus).
- * Lê planilhas (.csv, .xls, .xlsx) via SheetJS, executa o TotvsFechamentoParser
- * e exibe os Totais Gerais das 12 colunas e o detalhamento por Centro de Custo.
+ * Suporta upload múltiplo simultâneo (1, 2 ou 3 arquivos):
+ * 1. Encargos / GPS (TOTVS Protheus - .csv/.xls/.xlsx)
+ * 2. Dirf Mensal / IRRF (TOTVS Protheus - .csv/.xls/.xlsx)
+ * 3. Relatório de Débitos - DCTFWeb (.pdf)
  */
 document.addEventListener('DOMContentLoaded', () => {
-    const fileInput = document.getElementById('file-input-fechamento');
-    const uploadZone = document.getElementById('upload-zone-fechamento');
-    const statusContainer = document.getElementById('import-status-fechamento');
-    const listaArquivos = document.getElementById('lista-arquivos-fechamento');
+    const fileInput = document.getElementById('file-input-unificado');
+    const uploadZone = document.getElementById('upload-zone-unificado');
+    const btnLimparArquivos = document.getElementById('btn-limpar-arquivos');
 
-    const fileInputDctfweb = document.getElementById('file-input-dctfweb');
-    const uploadZoneDctfweb = document.getElementById('upload-zone-dctfweb');
-    const statusContainerDctfweb = document.getElementById('import-status-dctfweb');
-    const listaArquivosDctfweb = document.getElementById('lista-arquivos-dctfweb');
+    const checkGpsEl = document.getElementById('check-gps');
+    const checkDirfEl = document.getElementById('check-dirf');
+    const checkDctfwebEl = document.getElementById('check-dctfweb');
 
     const cruzamentoSection = document.getElementById('cruzamento-section');
     const cruzamentoMeta = document.getElementById('cruzamento-meta');
@@ -21,6 +21,11 @@ document.addEventListener('DOMContentLoaded', () => {
     const tabelaCruzamentoBody = document.getElementById('tabela-cruzamento-body');
     const tabelaCruzamentoFoot = document.getElementById('tabela-cruzamento-foot');
     const cruzamentoIrrfInfo = document.getElementById('cruzamento-irrf-info');
+
+    const dirfResumoSection = document.getElementById('dirf-resumo-section');
+    const dirfMeta = document.getElementById('dirf-meta');
+    const dirfTotBase = document.getElementById('dirf-tot-base');
+    const dirfTotIr = document.getElementById('dirf-tot-ir');
 
     const metaSection = document.getElementById('meta-fechamento');
     const metaFilial = document.getElementById('meta-filial');
@@ -40,7 +45,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const btnCopiarTotais = document.getElementById('btn-copiar-totais');
     const btnExportarExcel = document.getElementById('btn-exportar-excel');
 
-    let ultimoResultado = null;
+    let ultimoResultadoGps = null;
+    let ultimoResultadoDirf = null;
     let ultimoResultadoDctfweb = null;
     let ultimoCruzamento = null;
 
@@ -59,6 +65,32 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
+    function atualizarCardChecklist(el, estado, mensagem) {
+        if (!el) return;
+        const iconEl = el.querySelector('.check-icon');
+        const statusEl = el.querySelector('.check-status');
+
+        if (estado === 'ok') {
+            iconEl.textContent = '✓';
+            iconEl.style.color = 'var(--cor-text-success, #16a34a)';
+            el.style.borderColor = 'var(--cor-text-success, #16a34a)';
+            statusEl.textContent = mensagem;
+            statusEl.style.color = 'var(--cor-text-success, #16a34a)';
+        } else if (estado === 'erro') {
+            iconEl.textContent = '✗';
+            iconEl.style.color = 'var(--cor-text-danger, #dc2626)';
+            el.style.borderColor = 'var(--cor-text-danger, #dc2626)';
+            statusEl.textContent = mensagem;
+            statusEl.style.color = 'var(--cor-text-danger, #dc2626)';
+        } else {
+            iconEl.textContent = '○';
+            iconEl.style.color = 'var(--cor-texto-secundario, #64748b)';
+            el.style.borderColor = 'var(--cor-borda, #e2e8f0)';
+            statusEl.textContent = mensagem || 'Aguardando (opcional)';
+            statusEl.style.color = 'var(--cor-texto-secundario, #64748b)';
+        }
+    }
+
     function decodificarTextoCsv(arrayBuffer) {
         const utf8 = new TextDecoder('utf-8', { fatal: false }).decode(arrayBuffer);
         if (utf8.includes('\uFFFD')) {
@@ -67,7 +99,7 @@ document.addEventListener('DOMContentLoaded', () => {
         return utf8;
     }
 
-    function lerArquivoParaMatriz(file) {
+    function lerPlanilhaParaMatriz(file) {
         return new Promise((resolve, reject) => {
             if (typeof XLSX === 'undefined') {
                 reject(new Error('Biblioteca SheetJS (XLSX) ainda não carregada. Tente novamente em instantes.'));
@@ -99,6 +131,42 @@ document.addEventListener('DOMContentLoaded', () => {
             reader.onerror = () => reject(new Error('Não foi possível ler o arquivo selecionado.'));
             reader.readAsArrayBuffer(file);
         });
+    }
+
+    async function extrairTextoPdfPorLinhas(file) {
+        if (typeof pdfjsLib === 'undefined') {
+            throw new Error('Biblioteca PDF.js ainda não carregada. Tente novamente em instantes.');
+        }
+
+        if (pdfjsLib.GlobalWorkerOptions && !pdfjsLib.GlobalWorkerOptions.workerSrc) {
+            pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+        }
+
+        const buffer = await file.arrayBuffer();
+        const pdf = await pdfjsLib.getDocument({ data: new Uint8Array(buffer) }).promise;
+        const linhasTotais = [];
+
+        for (let pageNum = 1; pageNum <= pdf.numPages; pageNum++) {
+            const page = await pdf.getPage(pageNum);
+            const textContent = await page.getTextContent();
+            const gruposY = new Map();
+
+            for (const item of textContent.items) {
+                const texto = String(item.str || '').trim();
+                if (!texto) continue;
+                const y = Math.round((item.transform[5] || 0) / 3) * 3;
+                if (!gruposY.has(y)) gruposY.set(y, []);
+                gruposY.get(y).push({ x: item.transform[4] || 0, str: texto });
+            }
+
+            const ysOrdenados = Array.from(gruposY.keys()).sort((a, b) => b - a);
+            for (const y of ysOrdenados) {
+                const itensLinha = gruposY.get(y).sort((a, b) => a.x - b.x);
+                linhasTotais.push(itensLinha.map((i) => i.str).join(' '));
+            }
+        }
+
+        return linhasTotais.join('\n');
     }
 
     function criarTabelaResumo(tituloGrupo, colunas, totaisGerais, linhaTotal) {
@@ -167,7 +235,7 @@ document.addEventListener('DOMContentLoaded', () => {
         return wrapper;
     }
 
-    function renderizarKpis(resultado) {
+    function renderizarResumoGps(resultado) {
         kpiGrid.innerHTML = '';
         kpiGrid.style.display = 'grid';
         kpiGrid.style.gridTemplateColumns = 'repeat(auto-fit, minmax(280px, 1fr))';
@@ -186,7 +254,7 @@ document.addEventListener('DOMContentLoaded', () => {
         );
     }
 
-    function renderizarTabela(resultado, termoFiltro) {
+    function renderizarTabelaCentrosCusto(resultado, termoFiltro) {
         const termo = (termoFiltro || '').trim().toLowerCase();
         const colunas = resultado.colunas;
 
@@ -250,7 +318,6 @@ document.addEventListener('DOMContentLoaded', () => {
             });
         }
 
-        // Rodapé sempre mostra o Total Geral consolidado do arquivo
         tabelaFoot.innerHTML = '';
         const trTotal = document.createElement('tr');
         trTotal.style.fontWeight = '700';
@@ -271,92 +338,33 @@ document.addEventListener('DOMContentLoaded', () => {
         tabelaFoot.appendChild(trTotal);
     }
 
-    async function processarArquivo(file) {
-        if (!file) return;
-
-        statusContainer.style.display = 'block';
-        listaArquivos.innerHTML = `<li><span>${file.name}</span> <span style="color: var(--cor-texto-secundario, #64748b);">Processando...</span></li>`;
-
-        try {
-            const rows = await lerArquivoParaMatriz(file);
-            const resultado = window.TotvsFechamentoParser.parseFechamentoRows(rows);
-
-            if (!resultado.valido) {
-                listaArquivos.innerHTML = `<li><span>${file.name}</span> <span style="color: var(--cor-text-danger, #dc2626);">Erro: ${resultado.erro}</span></li>`;
-                metaSection.style.display = 'none';
-                resumoSection.style.display = 'none';
-                detalheSection.style.display = 'none';
-                ultimoResultado = null;
-                notificar(resultado.erro, 'error');
-                return;
-            }
-
-            ultimoResultado = resultado;
-            listaArquivos.innerHTML = `<li><span>${file.name}</span> <span style="color: var(--cor-text-success, #16a34a);">${resultado.centrosCusto.length} centro(s) de custo lido(s)</span></li>`;
-
-            metaFilial.textContent = resultado.metadados.filial || '-';
-            metaDtRef.textContent = resultado.metadados.dtRef || '-';
-            metaEmissao.textContent = resultado.metadados.emissao || '-';
-            metaQtdCc.textContent = String(resultado.centrosCusto.length);
-
-            metaSection.style.display = 'block';
-            resumoSection.style.display = 'block';
-            detalheSection.style.display = 'block';
-
-            renderizarKpis(resultado);
-            renderizarTabela(resultado, filtroCc.value);
-            atualizarCruzamento();
-            notificar('Planilha analisada com sucesso!', 'success');
-        } catch (err) {
-            listaArquivos.innerHTML = `<li><span>${file.name}</span> <span style="color: var(--cor-text-danger, #dc2626);">Falha ao ler arquivo</span></li>`;
-            notificar(err.message || 'Erro ao processar arquivo.', 'error');
+    function renderizarDirf(resultado) {
+        if (!resultado || !resultado.valido) {
+            dirfResumoSection.style.display = 'none';
+            return;
         }
-    }
-
-    async function extrairTextoPdfPorLinhas(file) {
-        if (typeof pdfjsLib === 'undefined') {
-            throw new Error('Biblioteca PDF.js ainda não carregada. Tente novamente em instantes.');
-        }
-
-        if (pdfjsLib.GlobalWorkerOptions && !pdfjsLib.GlobalWorkerOptions.workerSrc) {
-            pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
-        }
-
-        const buffer = await file.arrayBuffer();
-        const pdf = await pdfjsLib.getDocument({ data: new Uint8Array(buffer) }).promise;
-        const linhasTotais = [];
-
-        for (let pageNum = 1; pageNum <= pdf.numPages; pageNum++) {
-            const page = await pdf.getPage(pageNum);
-            const textContent = await page.getTextContent();
-            const gruposY = new Map();
-
-            for (const item of textContent.items) {
-                const texto = String(item.str || '').trim();
-                if (!texto) continue;
-                const y = Math.round((item.transform[5] || 0) / 3) * 3;
-                if (!gruposY.has(y)) gruposY.set(y, []);
-                gruposY.get(y).push({ x: item.transform[4] || 0, str: texto });
-            }
-
-            const ysOrdenados = Array.from(gruposY.keys()).sort((a, b) => b - a);
-            for (const y of ysOrdenados) {
-                const itensLinha = gruposY.get(y).sort((a, b) => a.x - b.x);
-                linhasTotais.push(itensLinha.map((i) => i.str).join(' '));
-            }
-        }
-
-        return linhasTotais.join('\n');
+        dirfMeta.textContent = `${resultado.colaboradores.length} lançamento(s) identificado(s)`;
+        dirfTotBase.textContent = formatarMoeda(resultado.totais.totBase);
+        dirfTotIr.textContent = formatarMoeda(resultado.totais.totIr);
+        dirfResumoSection.style.display = 'block';
     }
 
     function atualizarCruzamento() {
-        if (!ultimoResultado || !ultimoResultado.valido || !ultimoResultadoDctfweb || !ultimoResultadoDctfweb.valido) {
+        const temGps = Boolean(ultimoResultadoGps && ultimoResultadoGps.valido);
+        const temDirf = Boolean(ultimoResultadoDirf && ultimoResultadoDirf.valido);
+        const temDctf = Boolean(ultimoResultadoDctfweb && ultimoResultadoDctfweb.valido);
+
+        if (!temDctf || (!temGps && !temDirf)) {
             cruzamentoSection.style.display = 'none';
             ultimoCruzamento = null;
             return;
         }
 
-        const cruzamento = window.TotvsFechamentoParser.cruzarProtheusDctfweb(ultimoResultado, ultimoResultadoDctfweb);
+        const cruzamento = window.TotvsFechamentoParser.cruzarProtheusDctfweb(
+            ultimoResultadoGps,
+            ultimoResultadoDctfweb,
+            ultimoResultadoDirf
+        );
         ultimoCruzamento = cruzamento;
         if (!cruzamento) {
             cruzamentoSection.style.display = 'none';
@@ -429,7 +437,10 @@ document.addEventListener('DOMContentLoaded', () => {
         trFoot.style.backgroundColor = 'var(--cor-card-subtle-bg, #f8fafc)';
 
         const tdTotLabel = document.createElement('td');
-        tdTotLabel.textContent = 'Total Previdenciário';
+        tdTotLabel.textContent =
+            cruzamento.temGps && cruzamento.temDirf
+                ? 'Total Geral (Previdenciário + IRRF)'
+                : (cruzamento.temGps ? 'Total Previdenciário' : 'Total IRRF');
 
         const tdTotPro = document.createElement('td');
         tdTotPro.textContent = formatarMoeda(cruzamento.totalProtheus);
@@ -498,7 +509,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
         if (cruzamento.irrfDctfweb > 0) {
             cruzamentoIrrfInfo.style.display = 'block';
-            cruzamentoIrrfInfo.textContent = `Informativo DCTFWeb — IRRF apurado no documento: R$ ${formatarMoeda(cruzamento.irrfDctfweb)} (não incluso no relatório de GPS/Encargos do Protheus).`;
+            cruzamentoIrrfInfo.textContent = `Informativo DCTFWeb — IRRF apurado no documento: R$ ${formatarMoeda(cruzamento.irrfDctfweb)} (anexe a Dirf Mensal para cruzar o IRRF).`;
         } else {
             cruzamentoIrrfInfo.style.display = 'none';
         }
@@ -506,40 +517,107 @@ document.addEventListener('DOMContentLoaded', () => {
         cruzamentoSection.style.display = 'block';
     }
 
-    async function processarArquivoDctfweb(file) {
-        if (!file) return;
+    function atualizarVisibilidadeBotaoLimpar() {
+        const algum = Boolean(ultimoResultadoGps || ultimoResultadoDirf || ultimoResultadoDctfweb);
+        btnLimparArquivos.style.display = algum ? 'inline-flex' : 'none';
+    }
 
-        statusContainerDctfweb.style.display = 'block';
-        listaArquivosDctfweb.innerHTML = `<li><span>${file.name}</span> <span style="color: var(--cor-texto-secundario, #64748b);">Processando PDF...</span></li>`;
+    async function processarArquivosSelecionados(fileList) {
+        const files = Array.from(fileList || []);
+        if (files.length === 0) return;
 
-        try {
-            const texto = await extrairTextoPdfPorLinhas(file);
-            const resultado = window.TotvsFechamentoParser.parseDctfwebTexto(texto);
+        for (const file of files) {
+            const nomeLower = file.name.toLowerCase();
 
-            if (!resultado.valido) {
-                listaArquivosDctfweb.innerHTML = `<li><span>${file.name}</span> <span style="color: var(--cor-text-danger, #dc2626);">Erro: ${resultado.erro}</span></li>`;
-                ultimoResultadoDctfweb = null;
-                atualizarCruzamento();
-                notificar(resultado.erro, 'error');
-                return;
+            if (nomeLower.endsWith('.pdf')) {
+                try {
+                    const texto = await extrairTextoPdfPorLinhas(file);
+                    const resDctf = window.TotvsFechamentoParser.parseDctfwebTexto(texto);
+                    if (resDctf.valido) {
+                        ultimoResultadoDctfweb = resDctf;
+                        atualizarCardChecklist(checkDctfwebEl, 'ok', `Reconhecido: ${file.name} (${resDctf.debitos.length} débitos)`);
+                    } else {
+                        atualizarCardChecklist(checkDctfwebEl, 'erro', `${file.name}: ${resDctf.erro}`);
+                        notificar(resDctf.erro, 'error');
+                    }
+                } catch (err) {
+                    atualizarCardChecklist(checkDctfwebEl, 'erro', `Falha ao ler ${file.name}`);
+                    notificar(err.message || 'Erro ao ler PDF.', 'error');
+                }
+                continue;
             }
 
-            ultimoResultadoDctfweb = resultado;
-            listaArquivosDctfweb.innerHTML = `<li><span>${file.name}</span> <span style="color: var(--cor-text-success, #16a34a);">${resultado.debitos.length} débito(s) lido(s)</span></li>`;
-            atualizarCruzamento();
-            notificar('PDF da DCTFWeb lido com sucesso!', 'success');
-        } catch (err) {
-            listaArquivosDctfweb.innerHTML = `<li><span>${file.name}</span> <span style="color: var(--cor-text-danger, #dc2626);">Falha ao ler PDF</span></li>`;
-            ultimoResultadoDctfweb = null;
-            atualizarCruzamento();
-            notificar(err.message || 'Erro ao processar PDF da DCTFWeb.', 'error');
+            if (nomeLower.endsWith('.csv') || nomeLower.endsWith('.xls') || nomeLower.endsWith('.xlsx')) {
+                try {
+                    const rows = await lerPlanilhaParaMatriz(file);
+                    const resGps = window.TotvsFechamentoParser.parseFechamentoRows(rows);
+
+                    if (resGps.valido) {
+                        ultimoResultadoGps = resGps;
+                        atualizarCardChecklist(checkGpsEl, 'ok', `Reconhecido: ${file.name} (${resGps.centrosCusto.length} C.C.)`);
+
+                        metaFilial.textContent = resGps.metadados.filial || '-';
+                        metaDtRef.textContent = resGps.metadados.dtRef || '-';
+                        metaEmissao.textContent = resGps.metadados.emissao || '-';
+                        metaQtdCc.textContent = String(resGps.centrosCusto.length);
+
+                        metaSection.style.display = 'block';
+                        resumoSection.style.display = 'block';
+                        detalheSection.style.display = 'block';
+
+                        renderizarResumoGps(resGps);
+                        renderizarTabelaCentrosCusto(resGps, filtroCc.value);
+                        continue;
+                    }
+
+                    const resDirf = window.TotvsFechamentoParser.parseDirfMensalRows(rows);
+                    if (resDirf.valido) {
+                        ultimoResultadoDirf = resDirf;
+                        atualizarCardChecklist(checkDirfEl, 'ok', `Reconhecido: ${file.name} (${resDirf.colaboradores.length} lanç.)`);
+                        renderizarDirf(resDirf);
+                        continue;
+                    }
+
+                    notificar(`Arquivo "${file.name}" não corresponde ao layout de Encargos/GPS nem Dirf Mensal.`, 'warning');
+                } catch (err) {
+                    notificar(err.message || `Erro ao processar ${file.name}.`, 'error');
+                }
+                continue;
+            }
+
+            notificar(`Formato não suportado para "${file.name}". Use .csv, .xls, .xlsx ou .pdf.`, 'warning');
         }
+
+        atualizarCruzamento();
+        atualizarVisibilidadeBotaoLimpar();
+    }
+
+    function limparTudo() {
+        ultimoResultadoGps = null;
+        ultimoResultadoDirf = null;
+        ultimoResultadoDctfweb = null;
+        ultimoCruzamento = null;
+
+        if (fileInput) fileInput.value = '';
+        if (filtroCc) filtroCc.value = '';
+
+        atualizarCardChecklist(checkGpsEl, 'idle', 'Aguardando (opcional)');
+        atualizarCardChecklist(checkDirfEl, 'idle', 'Aguardando (opcional)');
+        atualizarCardChecklist(checkDctfwebEl, 'idle', 'Aguardando (opcional)');
+
+        cruzamentoSection.style.display = 'none';
+        dirfResumoSection.style.display = 'none';
+        metaSection.style.display = 'none';
+        resumoSection.style.display = 'none';
+        detalheSection.style.display = 'none';
+        atualizarVisibilidadeBotaoLimpar();
     }
 
     if (fileInput) {
         fileInput.addEventListener('change', (e) => {
-            if (e.target.files && e.target.files[0]) {
-                processarArquivo(e.target.files[0]);
+            if (e.target.files && e.target.files.length > 0) {
+                processarArquivosSelecionados(e.target.files);
+                e.target.value = '';
             }
         });
     }
@@ -555,52 +633,31 @@ document.addEventListener('DOMContentLoaded', () => {
         uploadZone.addEventListener('drop', (e) => {
             e.preventDefault();
             uploadZone.classList.remove('dragover');
-            if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]) {
-                processarArquivo(e.dataTransfer.files[0]);
+            if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+                processarArquivosSelecionados(e.dataTransfer.files);
             }
         });
     }
 
-    if (fileInputDctfweb) {
-        fileInputDctfweb.addEventListener('change', (e) => {
-            if (e.target.files && e.target.files[0]) {
-                processarArquivoDctfweb(e.target.files[0]);
-            }
-        });
-    }
-
-    if (uploadZoneDctfweb) {
-        uploadZoneDctfweb.addEventListener('dragover', (e) => {
-            e.preventDefault();
-            uploadZoneDctfweb.classList.add('dragover');
-        });
-        uploadZoneDctfweb.addEventListener('dragleave', () => {
-            uploadZoneDctfweb.classList.remove('dragover');
-        });
-        uploadZoneDctfweb.addEventListener('drop', (e) => {
-            e.preventDefault();
-            uploadZoneDctfweb.classList.remove('dragover');
-            if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]) {
-                processarArquivoDctfweb(e.dataTransfer.files[0]);
-            }
-        });
+    if (btnLimparArquivos) {
+        btnLimparArquivos.addEventListener('click', limparTudo);
     }
 
     if (filtroCc) {
         filtroCc.addEventListener('input', () => {
-            if (ultimoResultado) {
-                renderizarTabela(ultimoResultado, filtroCc.value);
+            if (ultimoResultadoGps) {
+                renderizarTabelaCentrosCusto(ultimoResultadoGps, filtroCc.value);
             }
         });
     }
 
     if (btnCopiarTotais) {
         btnCopiarTotais.addEventListener('click', async () => {
-            if (!ultimoResultado) return;
-            const cabecalho = [...ultimoResultado.colunas.map((c) => c.label), 'Total de Encargos'].join('\t');
+            if (!ultimoResultadoGps) return;
+            const cabecalho = [...ultimoResultadoGps.colunas.map((c) => c.label), 'Total de Encargos'].join('\t');
             const valores = [
-                ...ultimoResultado.colunas.map((c) => formatarMoeda(ultimoResultado.totaisGerais[c.key])),
-                formatarMoeda(ultimoResultado.totalEncargos || 0)
+                ...ultimoResultadoGps.colunas.map((c) => formatarMoeda(ultimoResultadoGps.totaisGerais[c.key])),
+                formatarMoeda(ultimoResultadoGps.totalEncargos || 0)
             ].join('\t');
             const texto = `${cabecalho}\n${valores}`;
 
@@ -615,39 +672,49 @@ document.addEventListener('DOMContentLoaded', () => {
 
     if (btnExportarExcel) {
         btnExportarExcel.addEventListener('click', () => {
-            if (!ultimoResultado || typeof XLSX === 'undefined') return;
+            if (!ultimoResultadoGps || typeof XLSX === 'undefined') return;
 
             const wb = XLSX.utils.book_new();
 
-            // Aba 1: Resumo Total
             const resumoAoA = [
                 ['Grupo', 'Campo', 'Total'],
-                ...ultimoResultado.colunas.map((c) => [
+                ...ultimoResultadoGps.colunas.map((c) => [
                     c.grupo === 'base' ? 'Bases' : 'Encargos',
                     c.label,
-                    ultimoResultado.totaisGerais[c.key] || 0
+                    ultimoResultadoGps.totaisGerais[c.key] || 0
                 ]),
-                ['Encargos', 'Total de Encargos', ultimoResultado.totalEncargos || 0]
+                ['Encargos', 'Total de Encargos', ultimoResultadoGps.totalEncargos || 0]
             ];
             const wsResumo = XLSX.utils.aoa_to_sheet(resumoAoA);
             XLSX.utils.book_append_sheet(wb, wsResumo, 'Total Geral');
 
-            // Aba 2: Detalhamento por Centro de Custo
-            const detalheHeader = ['Filial', 'Centro Custo', 'Descrição', ...ultimoResultado.colunas.map((c) => c.label)];
-            const detalheRows = ultimoResultado.centrosCusto.map((cc) => [
+            const detalheHeader = ['Filial', 'Centro Custo', 'Descrição', ...ultimoResultadoGps.colunas.map((c) => c.label)];
+            const detalheRows = ultimoResultadoGps.centrosCusto.map((cc) => [
                 cc.filial,
                 cc.codigo,
                 cc.descricao,
-                ...ultimoResultado.colunas.map((c) => cc.valores[c.key] || 0)
+                ...ultimoResultadoGps.colunas.map((c) => cc.valores[c.key] || 0)
             ]);
             const detalheTotal = [
                 '',
                 '',
                 'TOTAL GERAL',
-                ...ultimoResultado.colunas.map((c) => ultimoResultado.totaisGerais[c.key] || 0)
+                ...ultimoResultadoGps.colunas.map((c) => ultimoResultadoGps.totaisGerais[c.key] || 0)
             ];
             const wsDetalhe = XLSX.utils.aoa_to_sheet([detalheHeader, ...detalheRows, detalheTotal]);
             XLSX.utils.book_append_sheet(wb, wsDetalhe, 'Por Centro de Custo');
+
+            if (ultimoResultadoDirf && ultimoResultadoDirf.valido) {
+                const dirfAoA = [
+                    ['Filial', 'Centro Custo', 'Descrição', 'Matrícula', 'Nome', 'Tot.Base', 'Tot.IR'],
+                    ...ultimoResultadoDirf.colaboradores.map((c) => [
+                        c.filial, c.centroCusto, c.descricao, c.matricula, c.nome, c.valores.totBase, c.valores.totIr
+                    ]),
+                    ['', '', '', '', 'TOTAL', ultimoResultadoDirf.totais.totBase, ultimoResultadoDirf.totais.totIr]
+                ];
+                const wsDirf = XLSX.utils.aoa_to_sheet(dirfAoA);
+                XLSX.utils.book_append_sheet(wb, wsDirf, 'Dirf Mensal');
+            }
 
             if (ultimoCruzamento) {
                 const cruzHeader = ['Item', 'Protheus', 'DCTFWeb', 'Diferença', 'Status'];
@@ -659,7 +726,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     item.status
                 ]);
                 const cruzTotal = [
-                    'Total Previdenciário',
+                    ultimoCruzamento.temGps && ultimoCruzamento.temDirf ? 'Total Geral (Previdenciário + IRRF)' : 'Total Previdenciário',
                     ultimoCruzamento.totalProtheus,
                     ultimoCruzamento.totalDctfweb,
                     ultimoCruzamento.diferencaTotal,
@@ -676,7 +743,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 XLSX.utils.book_append_sheet(wb, wsCruz, 'Cruzamento DCTFWeb');
             }
 
-            const sufixoData = (ultimoResultado.metadados.dtRef || '').replace(/\//g, '-') || 'totvs';
+            const sufixoData = (ultimoResultadoGps.metadados.dtRef || '').replace(/\//g, '-') || 'totvs';
             XLSX.writeFile(wb, `analise-fechamento-${sufixoData}.xlsx`);
             notificar('Planilha exportada com sucesso!', 'success');
         });

@@ -28,68 +28,56 @@
             </div>
         </header>
 
-        <section style="display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 20px; margin-bottom: 20px;">
-            <div class="module-card" style="margin-bottom: 0;">
-                <h3>1. Planilha TOTVS / Protheus</h3>
-                <p class="subtitle">Selecione a planilha ou CSV de encargos/GPS (.csv, .xls ou .xlsx)</p>
+        <section class="module-card">
+            <div style="display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; margin-bottom: 6px;">
+                <h3 style="margin: 0;">Importação de Relatórios</h3>
+                <button id="btn-limpar-arquivos" type="button" class="btn-action btn-secondary" style="display: none;">Limpar Arquivos</button>
+            </div>
+            <p class="subtitle">Anexe de uma só vez (ou separadamente) 1, 2 ou os 3 arquivos: Encargos/GPS (.csv/.xlsx), Dirf Mensal (.csv/.xlsx) e DCTFWeb (.pdf)</p>
 
-                <div class="upload-zone" id="upload-zone-fechamento" data-accept=".csv,.xls,.xlsx" data-title="Planilha TOTVS / Protheus" data-desc="Arraste e solte o arquivo CSV ou Excel com os encargos por Centro de Custo">
-                    <input type="file" id="file-input-fechamento" accept=".csv, .xls, .xlsx" class="input-file-hidden">
-                    <label for="file-input-fechamento" class="btn-action">
-                        <svg
-                            class="lucide lucide-folder"
-                            xmlns="http://www.w3.org/2000/svg" width="1.2em" height="1.2em" style="vertical-align: middle;"
-                            viewBox="0 0 24 24"
-                            fill="none"
-                            stroke="currentColor"
-                            stroke-width="2"
-                            stroke-linecap="round"
-                            stroke-linejoin="round"
-                            aria-hidden="true"
-                        >
-                            <path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" />
-                        </svg>
-                        Selecionar Planilha
-                    </label>
-                </div>
-
-                <div class="import-status-container" id="import-status-fechamento" style="display: none; margin-top: 15px;">
-                    <h4>Arquivo Carregado:</h4>
-                    <ul id="lista-arquivos-fechamento" class="file-status-list"></ul>
-                </div>
+            <div class="upload-zone" id="upload-zone-unificado" data-accept=".csv,.xls,.xlsx,.pdf" data-multiple="true" data-title="Importar Arquivos de Fechamento" data-desc="Arraste e solte aqui os arquivos do Protheus e/ou o PDF da DCTFWeb">
+                <input type="file" id="file-input-unificado" multiple accept=".csv, .xls, .xlsx, .pdf" class="input-file-hidden">
+                <label for="file-input-unificado" class="btn-action">
+                    <svg
+                        class="lucide lucide-folder"
+                        xmlns="http://www.w3.org/2000/svg" width="1.2em" height="1.2em" style="vertical-align: middle;"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        aria-hidden="true"
+                    >
+                        <path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" />
+                    </svg>
+                    Selecionar Arquivos
+                </label>
             </div>
 
-            <div class="module-card" style="margin-bottom: 0;">
-                <h3>2. Relatório de Débitos - DCTFWeb</h3>
-                <p class="subtitle">Selecione o PDF da DCTFWeb para cruzar os valores (.pdf)</p>
-
-                <div class="upload-zone" id="upload-zone-dctfweb" data-accept=".pdf" data-title="PDF DCTFWeb" data-desc="Arraste e solte o Relatório de Débitos da DCTFWeb (PDF)">
-                    <input type="file" id="file-input-dctfweb" accept=".pdf" class="input-file-hidden">
-                    <label for="file-input-dctfweb" class="btn-action">
-                        <svg
-                            class="lucide lucide-file-text"
-                            xmlns="http://www.w3.org/2000/svg" width="1.2em" height="1.2em" style="vertical-align: middle;"
-                            viewBox="0 0 24 24"
-                            fill="none"
-                            stroke="currentColor"
-                            stroke-width="2"
-                            stroke-linecap="round"
-                            stroke-linejoin="round"
-                            aria-hidden="true"
-                        >
-                            <path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z" />
-                            <path d="M14 2v4a2 2 0 0 0 2 2h4" />
-                            <path d="M10 9H8" />
-                            <path d="M16 13H8" />
-                            <path d="M16 17H8" />
-                        </svg>
-                        Selecionar PDF DCTFWeb
-                    </label>
+            <div id="checklist-arquivos" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; margin-top: 16px; text-align: left;">
+                <div id="check-gps" style="padding: 10px 12px; border-radius: var(--borda-raio, 8px); border: 1px solid var(--cor-borda, #e2e8f0); background-color: var(--cor-card-subtle-bg, #f8fafc); display: flex; align-items: center; gap: 10px;">
+                    <span class="check-icon" style="font-weight: 700; color: var(--cor-texto-secundario, #64748b);">○</span>
+                    <div>
+                        <div style="font-weight: 600; font-size: 0.9rem; color: var(--cor-texto-principal, #1e293b);">Encargos / GPS (Protheus)</div>
+                        <div class="check-status" style="font-size: 0.8rem; color: var(--cor-texto-secundario, #64748b);">Aguardando (opcional)</div>
+                    </div>
                 </div>
 
-                <div class="import-status-container" id="import-status-dctfweb" style="display: none; margin-top: 15px;">
-                    <h4>PDF Carregado:</h4>
-                    <ul id="lista-arquivos-dctfweb" class="file-status-list"></ul>
+                <div id="check-dirf" style="padding: 10px 12px; border-radius: var(--borda-raio, 8px); border: 1px solid var(--cor-borda, #e2e8f0); background-color: var(--cor-card-subtle-bg, #f8fafc); display: flex; align-items: center; gap: 10px;">
+                    <span class="check-icon" style="font-weight: 700; color: var(--cor-texto-secundario, #64748b);">○</span>
+                    <div>
+                        <div style="font-weight: 600; font-size: 0.9rem; color: var(--cor-texto-principal, #1e293b);">Dirf Mensal / IRRF (Protheus)</div>
+                        <div class="check-status" style="font-size: 0.8rem; color: var(--cor-texto-secundario, #64748b);">Aguardando (opcional)</div>
+                    </div>
+                </div>
+
+                <div id="check-dctfweb" style="padding: 10px 12px; border-radius: var(--borda-raio, 8px); border: 1px solid var(--cor-borda, #e2e8f0); background-color: var(--cor-card-subtle-bg, #f8fafc); display: flex; align-items: center; gap: 10px;">
+                    <span class="check-icon" style="font-weight: 700; color: var(--cor-texto-secundario, #64748b);">○</span>
+                    <div>
+                        <div style="font-weight: 600; font-size: 0.9rem; color: var(--cor-texto-principal, #1e293b);">Relatório de Débitos - DCTFWeb</div>
+                        <div class="check-status" style="font-size: 0.8rem; color: var(--cor-texto-secundario, #64748b);">Aguardando (opcional)</div>
+                    </div>
                 </div>
             </div>
         </section>
@@ -134,6 +122,35 @@
                     <button id="btn-copiar-totais" type="button" class="btn-action btn-secondary">Copiar Totais</button>
                     <button id="btn-exportar-excel" type="button" class="btn-action btn-excel">Baixar em Planilha (.xlsx)</button>
                 </div>
+            </div>
+        </section>
+
+        <section id="dirf-resumo-section" class="module-card" style="display: none; text-align: left;">
+            <div style="display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; margin-bottom: 12px;">
+                <div>
+                    <h3 style="margin-bottom: 4px;">Resumo Dirf Mensal (IRRF - Protheus)</h3>
+                    <p class="subtitle" id="dirf-meta" style="margin: 0;"></p>
+                </div>
+            </div>
+            <div class="table-responsive">
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th>Descrição</th>
+                            <th style="text-align: right;">Total (R$)</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>Base de Cálculo Total (Tot.Base)</td>
+                            <td id="dirf-tot-base" style="text-align: right; font-variant-numeric: tabular-nums;">0,00</td>
+                        </tr>
+                        <tr>
+                            <td>IRRF Total Retido (Tot.IR)</td>
+                            <td id="dirf-tot-ir" style="text-align: right; font-weight: 700; font-variant-numeric: tabular-nums;">0,00</td>
+                        </tr>
+                    </tbody>
+                </table>
             </div>
         </section>
 

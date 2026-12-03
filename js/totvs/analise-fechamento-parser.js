@@ -492,100 +492,281 @@
     }
 
     /**
-     * Realiza o cruzamento entre os totais do TOTVS Protheus e o Relatório de Débitos da DCTFWeb.
+     * Faz o parsing do relatório "Dirf Mensal" (CSV/Excel do TOTVS Protheus).
+     * @param {Array<Array<any>>} rows
      */
-    function cruzarProtheusDctfweb(resProtheus, resDctfweb) {
-        if (!resProtheus || !resProtheus.valido || !resDctfweb || !resDctfweb.valido) {
+    function parseDirfMensalRows(rows) {
+        if (!Array.isArray(rows) || rows.length === 0) {
+            return {
+                valido: false,
+                erro: 'O arquivo de Dirf Mensal está vazio.',
+                colaboradores: [],
+                totais: {
+                    folhaBase: 0, folhaIr: 0, adiantBase: 0, adiantIr: 0,
+                    feriasBase: 0, feriasIr: 0, decimoBase: 0, decimoIr: 0,
+                    plrBase: 0, plrIr: 0, totBase: 0, totIr: 0
+                }
+            };
+        }
+
+        const colunasDirf = [
+            { key: 'folhaBase', aliases: ['folha bs.', 'folha bs', 'folha base'] },
+            { key: 'folhaIr', aliases: ['folha ir'] },
+            { key: 'adiantBase', aliases: ['adiant.bs.', 'adiant.bs', 'adiant bs'] },
+            { key: 'adiantIr', aliases: ['adiant.ir', 'adiant ir'] },
+            { key: 'feriasBase', aliases: ['fer.base', 'fer base'] },
+            { key: 'feriasIr', aliases: ['fer.ir', 'fer ir'] },
+            { key: 'decimoBase', aliases: ['13.sal.bs.', '13.sal.bs', '13 sal bs'] },
+            { key: 'decimoIr', aliases: ['13.sal.ir', '13 sal ir'] },
+            { key: 'plrBase', aliases: ['plr bs.', 'plr bs'] },
+            { key: 'plrIr', aliases: ['plr ir'] },
+            { key: 'totBase', aliases: ['tot.base', 'tot base'] },
+            { key: 'totIr', aliases: ['tot.ir', 'tot ir'] }
+        ];
+
+        let headerIdx = -1;
+        let mapa = null;
+        let idxFilial = -1;
+        let idxCc = -1;
+        let idxDesc = -1;
+        let idxMatr = -1;
+        let idxNome = -1;
+
+        for (let i = 0; i < rows.length; i++) {
+            const row = Array.isArray(rows[i]) ? rows[i] : [];
+            const cand = {};
+            let achadas = 0;
+
+            row.forEach((cel, idx) => {
+                const norm = normalizarTexto(cel);
+                if (!norm) return;
+                if (norm === 'fil.' || norm === 'filial') idxFilial = idx;
+                else if (norm === 'c.custo' || norm === 'centro custo') idxCc = idx;
+                else if (norm === 'descricao' || norm === 'descrição') idxDesc = idx;
+                else if (norm === 'matr.' || norm === 'matricula') idxMatr = idx;
+                else if (norm === 'nome') idxNome = idx;
+
+                for (const col of colunasDirf) {
+                    if (cand[col.key] === undefined && col.aliases.includes(norm)) {
+                        cand[col.key] = idx;
+                        achadas++;
+                        break;
+                    }
+                }
+            });
+
+            if (cand.totBase !== undefined && cand.totIr !== undefined && achadas >= 4) {
+                headerIdx = i;
+                mapa = cand;
+                break;
+            }
+        }
+
+        if (headerIdx === -1 || !mapa) {
+            return {
+                valido: false,
+                erro: 'Cabeçalho da Dirf Mensal (Tot.Base, Tot.IR, Folha Bs., etc.) não encontrado.',
+                colaboradores: [],
+                totais: {
+                    folhaBase: 0, folhaIr: 0, adiantBase: 0, adiantIr: 0,
+                    feriasBase: 0, feriasIr: 0, decimoBase: 0, decimoIr: 0,
+                    plrBase: 0, plrIr: 0, totBase: 0, totIr: 0
+                }
+            };
+        }
+
+        const colaboradores = [];
+        const somaColabCentavos = {};
+        colunasDirf.forEach((c) => { somaColabCentavos[c.key] = 0; });
+        let linhaTotalCentavos = null;
+
+        for (let i = headerIdx + 1; i < rows.length; i++) {
+            const row = Array.isArray(rows[i]) ? rows[i] : [];
+            if (row.every((c) => String(c == null ? '' : c).trim() === '')) continue;
+
+            const nome = idxNome >= 0 ? String(row[idxNome] == null ? '' : row[idxNome]).trim() : '';
+            const matr = idxMatr >= 0 ? String(row[idxMatr] == null ? '' : row[idxMatr]).trim() : '';
+            const totBaseVal = parseParaCentavos(row[mapa.totBase]);
+            const totIrVal = parseParaCentavos(row[mapa.totIr]);
+
+            const valoresCent = {};
+            colunasDirf.forEach((c) => {
+                valoresCent[c.key] = mapa[c.key] !== undefined ? parseParaCentavos(row[mapa[c.key]]) : 0;
+            });
+
+            // Linha sem matrícula e sem nome no final do arquivo costuma ser a linha de Total Geral
+            if (!matr && !nome) {
+                if (totBaseVal !== 0 || totIrVal !== 0) {
+                    linhaTotalCentavos = valoresCent;
+                }
+                continue;
+            }
+
+            colunasDirf.forEach((c) => {
+                somaColabCentavos[c.key] += valoresCent[c.key];
+            });
+
+            const valoresReais = {};
+            colunasDirf.forEach((c) => { valoresReais[c.key] = valoresCent[c.key] / 100; });
+
+            colaboradores.push({
+                filial: idxFilial >= 0 ? String(row[idxFilial] == null ? '' : row[idxFilial]).trim() : '',
+                centroCusto: idxCc >= 0 ? String(row[idxCc] == null ? '' : row[idxCc]).trim() : '',
+                descricao: idxDesc >= 0 ? String(row[idxDesc] == null ? '' : row[idxDesc]).trim() : '',
+                matricula: matr,
+                nome,
+                valores: valoresReais
+            });
+        }
+
+        if (colaboradores.length === 0 && !linhaTotalCentavos) {
+            return {
+                valido: false,
+                erro: 'Nenhum lançamento ou total foi encontrado na Dirf Mensal.',
+                colaboradores: [],
+                totais: {
+                    folhaBase: 0, folhaIr: 0, adiantBase: 0, adiantIr: 0,
+                    feriasBase: 0, feriasIr: 0, decimoBase: 0, decimoIr: 0,
+                    plrBase: 0, plrIr: 0, totBase: 0, totIr: 0
+                }
+            };
+        }
+
+        const baseTotaisCentavos = colaboradores.length > 0 ? somaColabCentavos : linhaTotalCentavos;
+        const totaisReais = {};
+        colunasDirf.forEach((c) => { totaisReais[c.key] = (baseTotaisCentavos[c.key] || 0) / 100; });
+
+        return {
+            valido: true,
+            erro: null,
+            colaboradores,
+            totais: totaisReais
+        };
+    }
+
+    /**
+     * Realiza o cruzamento entre os relatórios disponíveis:
+     * - Encargos/GPS (Protheus) × DCTFWeb (Previdenciário)
+     * - Dirf Mensal (Protheus) × DCTFWeb (IRRF)
+     */
+    function cruzarProtheusDctfweb(resProtheus, resDctfweb, resDirf) {
+        const temGps = Boolean(resProtheus && resProtheus.valido);
+        const temDctf = Boolean(resDctfweb && resDctfweb.valido);
+        const temDirf = Boolean(resDirf && resDirf.valido);
+
+        if (!temDctf || (!temGps && !temDirf)) {
             return null;
         }
 
-        const p = resProtheus.totaisGerais;
         const d = resDctfweb.resumo;
-
-        const regrasComparacao = [
-            {
-                key: 'desInss',
-                label: 'Des.INSS × CP Segurados (1082-01)',
-                protheus: p.desInss || 0,
-                dctfweb: d.desInss || 0,
-                sempreExibir: true,
-                compoeTotal: true
-            },
-            {
-                key: 'empresa',
-                label: 'Empresa × CP Patronal (1138-01)',
-                protheus: p.empresa || 0,
-                dctfweb: d.empresa || 0,
-                sempreExibir: true,
-                compoeTotal: true
-            },
-            {
-                key: 'autPro20',
-                label: 'Aut/Pro 20% × CP Patronal Indiv.',
-                protheus: p.autPro20 || 0,
-                dctfweb: d.autPro20 || 0,
-                sempreExibir: false,
-                compoeTotal: true
-            },
-            {
-                key: 'acTrab',
-                label: 'Ac.Trab. × GILRAT Ajustado (1646-01)',
-                protheus: p.acTrab || 0,
-                dctfweb: d.acTrab || 0,
-                sempreExibir: true,
-                compoeTotal: true
-            },
-            {
-                key: 'tercei',
-                label: 'Tercei. × Outras Entidades (Terceiros)',
-                protheus: p.tercei || 0,
-                dctfweb: d.tercei || 0,
-                sempreExibir: true,
-                compoeTotal: true
-            },
-            {
-                key: 'salFam',
-                label: 'Sal.Fam. × Dedução Salário-Família',
-                protheus: p.salFam || 0,
-                dctfweb: d.salFam || 0,
-                sempreExibir: false,
-                compoeTotal: false
-            },
-            {
-                key: 'matern',
-                label: 'Matern. × Dedução Salário-Maternidade',
-                protheus: p.matern || 0,
-                dctfweb: d.matern || 0,
-                sempreExibir: false,
-                compoeTotal: false
-            }
-        ];
-
         const itens = [];
         let totalProtheusCentavos = 0;
         let totalDctfwebCentavos = 0;
         let divergencias = 0;
 
-        for (const r of regrasComparacao) {
-            const pCent = Math.round(r.protheus * 100);
-            const dCent = Math.round(r.dctfweb * 100);
+        if (temGps) {
+            const p = resProtheus.totaisGerais;
+            const regrasPrevidenciarias = [
+                {
+                    key: 'desInss',
+                    label: 'Des.INSS × CP Segurados (1082-01)',
+                    protheus: p.desInss || 0,
+                    dctfweb: d.desInss || 0,
+                    sempreExibir: true,
+                    compoeTotal: true
+                },
+                {
+                    key: 'empresa',
+                    label: 'Empresa × CP Patronal (1138-01)',
+                    protheus: p.empresa || 0,
+                    dctfweb: d.empresa || 0,
+                    sempreExibir: true,
+                    compoeTotal: true
+                },
+                {
+                    key: 'autPro20',
+                    label: 'Aut/Pro 20% × CP Patronal Indiv.',
+                    protheus: p.autPro20 || 0,
+                    dctfweb: d.autPro20 || 0,
+                    sempreExibir: false,
+                    compoeTotal: true
+                },
+                {
+                    key: 'acTrab',
+                    label: 'Ac.Trab. × GILRAT Ajustado (1646-01)',
+                    protheus: p.acTrab || 0,
+                    dctfweb: d.acTrab || 0,
+                    sempreExibir: true,
+                    compoeTotal: true
+                },
+                {
+                    key: 'tercei',
+                    label: 'Tercei. × Outras Entidades (Terceiros)',
+                    protheus: p.tercei || 0,
+                    dctfweb: d.tercei || 0,
+                    sempreExibir: true,
+                    compoeTotal: true
+                },
+                {
+                    key: 'salFam',
+                    label: 'Sal.Fam. × Dedução Salário-Família',
+                    protheus: p.salFam || 0,
+                    dctfweb: d.salFam || 0,
+                    sempreExibir: false,
+                    compoeTotal: false
+                },
+                {
+                    key: 'matern',
+                    label: 'Matern. × Dedução Salário-Maternidade',
+                    protheus: p.matern || 0,
+                    dctfweb: d.matern || 0,
+                    sempreExibir: false,
+                    compoeTotal: false
+                }
+            ];
+
+            for (const r of regrasPrevidenciarias) {
+                const pCent = Math.round(r.protheus * 100);
+                const dCent = Math.round(r.dctfweb * 100);
+                const difCent = dCent - pCent;
+
+                if (!r.sempreExibir && pCent === 0 && dCent === 0) {
+                    continue;
+                }
+
+                if (r.compoeTotal) {
+                    totalProtheusCentavos += pCent;
+                    totalDctfwebCentavos += dCent;
+                }
+
+                const status = difCent === 0 ? 'Igual' : 'Divergente';
+                if (status === 'Divergente') divergencias++;
+
+                itens.push({
+                    key: r.key,
+                    label: r.label,
+                    protheus: pCent / 100,
+                    dctfweb: dCent / 100,
+                    diferenca: difCent / 100,
+                    status
+                });
+            }
+        }
+
+        if (temDirf) {
+            const pCent = Math.round((resDirf.totais.totIr || 0) * 100);
+            const dCent = Math.round((d.irrf || 0) * 100);
             const difCent = dCent - pCent;
 
-            if (!r.sempreExibir && pCent === 0 && dCent === 0) {
-                continue;
-            }
-
-            if (r.compoeTotal) {
-                totalProtheusCentavos += pCent;
-                totalDctfwebCentavos += dCent;
-            }
+            totalProtheusCentavos += pCent;
+            totalDctfwebCentavos += dCent;
 
             const status = difCent === 0 ? 'Igual' : 'Divergente';
             if (status === 'Divergente') divergencias++;
 
             itens.push({
-                key: r.key,
-                label: r.label,
+                key: 'irrf',
+                label: 'IRRF (Dirf Mensal) × IRRF (DCTFWeb)',
                 protheus: pCent / 100,
                 dctfweb: dCent / 100,
                 diferenca: difCent / 100,
@@ -597,12 +778,14 @@
 
         return {
             itens,
+            temGps,
+            temDirf,
             totalProtheus: totalProtheusCentavos / 100,
             totalDctfweb: totalDctfwebCentavos / 100,
             diferencaTotal: diferencaTotalCentavos / 100,
             statusGeral: divergencias === 0 && diferencaTotalCentavos === 0 ? 'Igual' : 'Divergente',
             qtdDivergencias: divergencias,
-            irrfDctfweb: d.irrf || 0
+            irrfDctfweb: temDirf ? 0 : (d.irrf || 0)
         };
     }
 
@@ -611,6 +794,7 @@
         parseParaCentavos,
         parseFechamentoRows,
         parseDctfwebTexto,
+        parseDirfMensalRows,
         cruzarProtheusDctfweb
     };
 }));
