@@ -1,7 +1,7 @@
 // sw.js - Service Worker para Ferramentas DP (PWA Offline)
-// Versão incrementada: Análise de Fechamento (Excel consolidado e relatório PDF limpo).
-const CACHE_NAME = 'ferramentas-dp-v1.0.23';
-const DYNAMIC_CACHE = 'ferramentas-dp-dynamic-v1.0.23';
+// Versão incrementada: Análise de Fechamento (correção PDF defaultStyle/vfs e larguras de colunas Excel).
+const CACHE_NAME = 'ferramentas-dp-v1.0.24';
+const DYNAMIC_CACHE = 'ferramentas-dp-dynamic-v1.0.24';
 
 const PRECACHE_ASSETS = [
   '/',

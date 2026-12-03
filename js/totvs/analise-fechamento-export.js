@@ -13,20 +13,27 @@
         });
     }
 
-    function aplicarFormatacaoPlanilha(ws, aoa, colunasNumericas) {
+    function aplicarFormatacaoPlanilha(ws, aoa, colunasNumericas, opcoes = {}) {
         if (!ws || !Array.isArray(aoa) || aoa.length === 0) return;
 
         const maxCols = aoa.reduce((max, row) => Math.max(max, row.length), 0);
         const colWidths = [];
+        const ignorarLinhasUnicas = Boolean(opcoes.ignorarLinhasUnicas);
+        const larguraMinimaNumerica = opcoes.larguraMinimaNumerica || 16;
 
         for (let c = 0; c < maxCols; c++) {
-            let maxLen = 10;
+            const isNumCol = Array.isArray(colunasNumericas) && colunasNumericas.includes(c);
+            let maxLen = isNumCol ? larguraMinimaNumerica : 12;
+
             for (let r = 0; r < aoa.length; r++) {
-                const val = aoa[r][c];
-                if (val === undefined || val === null) continue;
+                const row = aoa[r];
+                if (ignorarLinhasUnicas && row.length <= 1) continue;
+                const val = row[c];
+                if (val === undefined || val === null || val === '') continue;
                 const str = typeof val === 'number' ? formatarMoeda(val) : String(val);
-                if (str.length + 2 > maxLen) {
-                    maxLen = Math.min(str.length + 2, 48);
+                const tamanhoComFolga = str.length + 5;
+                if (tamanhoComFolga > maxLen) {
+                    maxLen = Math.min(tamanhoComFolga, 55);
                 }
             }
             colWidths.push({ wch: maxLen });
@@ -125,7 +132,19 @@
         // Aba 1: Consolidado Geral (sempre presente)
         const consolidadoAoA = montarConsolidadoAoA(dados);
         const wsConsolidado = XLSX.utils.aoa_to_sheet(consolidadoAoA);
-        aplicarFormatacaoPlanilha(wsConsolidado, consolidadoAoA, [1, 2, 3]);
+        const mergesConsolidado = [];
+        consolidadoAoA.forEach((row, idx) => {
+            if (row.length === 1 && row[0]) {
+                mergesConsolidado.push({ s: { r: idx, c: 0 }, e: { r: idx, c: 4 } });
+            }
+        });
+        if (mergesConsolidado.length > 0) {
+            wsConsolidado['!merges'] = mergesConsolidado;
+        }
+        aplicarFormatacaoPlanilha(wsConsolidado, consolidadoAoA, [1, 2, 3], {
+            ignorarLinhasUnicas: true,
+            larguraMinimaNumerica: 18
+        });
         XLSX.utils.book_append_sheet(wb, wsConsolidado, 'Consolidado');
 
         // Aba 2: Por Centro de Custo (GPS)
@@ -210,8 +229,12 @@
     }
 
     function exportarPdfFechamento({ gps, dirf, dctfweb, cruzamento }) {
-        if (typeof pdfMake === 'undefined') {
-            throw new Error('Biblioteca pdfMake não carregada.');
+        const pdfMakeObj = root.pdfMake || (typeof pdfMake !== 'undefined' ? pdfMake : null);
+        if (!pdfMakeObj || typeof pdfMakeObj.createPdf !== 'function') {
+            throw new Error('Biblioteca pdfMake ainda não carregada. Aguarde alguns segundos e tente novamente.');
+        }
+        if (!pdfMakeObj.vfs && root.pdfMake && root.pdfMake.vfs) {
+            pdfMakeObj.vfs = root.pdfMake.vfs;
         }
 
         const content = [
@@ -382,6 +405,7 @@
             pageSize: 'A4',
             pageOrientation: 'landscape',
             pageMargins: [28, 28, 28, 28],
+            defaultStyle: { font: 'Roboto' },
             content,
             styles: {
                 titulo: { fontSize: 15, bold: true, color: '#0f172a', margin: [0, 0, 0, 3] },
@@ -396,7 +420,7 @@
             (gps && gps.metadados && gps.metadados.dtRef ? gps.metadados.dtRef.replace(/\//g, '-') : '') ||
             (dctfweb && dctfweb.metadados && dctfweb.metadados.periodoApuracao ? dctfweb.metadados.periodoApuracao.replace(/\//g, '-') : '') ||
             'consolidado';
-        pdfMake.createPdf(docDefinition).download(`relatorio-fechamento-${sufixo}.pdf`);
+        pdfMakeObj.createPdf(docDefinition).download(`relatorio-fechamento-${sufixo}.pdf`);
     }
 
     root.TotvsFechamentoExport = {
