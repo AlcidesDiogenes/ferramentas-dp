@@ -64,7 +64,7 @@
         return Math.round(centavos || 0) / 100;
     }
 
-    function agruparItensPorLinha(items, toleranciaY = 2.8) {
+    function agruparItensPorLinha(items, toleranciaY = 3.5) {
         if (!Array.isArray(items) || items.length === 0) return [];
         const ordenados = [...items]
             .filter((it) => it && String(it.str || '').trim() !== '')
@@ -108,23 +108,52 @@
     }
 
     /**
-     * Detecta automaticamente qual dos 4 tipos de relatório foi enviado.
-     * @returns {'folha_analitica'|'fgts_digital_consignado'|'fgts_digital_fgts'|'re_fgts'|'desconhecido'}
+     * Detecta automaticamente qual dos relatórios foi enviado.
+     * @returns {'folha_analitica'|'fgts_digital_consignado'|'fgts_digital_fgts'|'gfd_guia_fgts'|'re_fgts'|'desconhecido'}
      */
     function detectarTipoRelatorio(paginasOuTexto) {
         const linhas = extrairLinhasDePaginasOuTexto(paginasOuTexto);
-        const amostra = normalizarTexto(linhas.slice(0, 120).join(' '));
+        const amostra = normalizarTexto(linhas.slice(0, 250).join(' '));
 
-        if (amostra.includes('detalhe da guia a ser emitida')) {
-            if (amostra.includes('qtd. trabalhadores consignado') || amostra.includes('valor consignado na guia')) {
-                return 'fgts_digital_consignado';
-            }
-            if (amostra.includes('qtd. trabalhadores fgts') || amostra.includes('valor fgts na guia')) {
-                return 'fgts_digital_fgts';
-            }
+        if (
+            amostra.includes('gfd - guia do fgts digital') ||
+            (amostra.includes('composicao do documento') && amostra.includes('informacoes de recolhimentos do fgts')) ||
+            (amostra.includes('valor a recolher') && amostra.includes('informacoes de recolhimentos do consignado'))
+        ) {
+            return 'gfd_guia_fgts';
         }
 
-        if (amostra.includes('relatorio conferencia de fgts') || amostra.includes('matricula esocial') && amostra.includes('dt. deslig.')) {
+        const ehCabecalhoFgtsDigital =
+            amostra.includes('detalhe da guia emitida') ||
+            amostra.includes('detalhe da guia a ser emitida') ||
+            amostra.includes('relacao de trabalhadores') ||
+            amostra.includes('total da guia (fgts + consignado)');
+
+        if (
+            (ehCabecalhoFgtsDigital && (
+                amostra.includes('qtd. trabalhadores consignado') ||
+                amostra.includes('valor consignado na guia')
+            )) ||
+            (amostra.includes('numero do contrato') && amostra.includes('instituicao financeira'))
+        ) {
+            return 'fgts_digital_consignado';
+        }
+
+        if (
+            (ehCabecalhoFgtsDigital && (
+                amostra.includes('qtd. trabalhadores fgts') ||
+                amostra.includes('valor fgts na guia')
+            )) ||
+            (amostra.includes('relacao de estabelecimentos') && amostra.includes('base remuneracao')) ||
+            (amostra.includes('tipo de deposito') && amostra.includes('base remuneracao'))
+        ) {
+            return 'fgts_digital_fgts';
+        }
+
+        if (
+            amostra.includes('relatorio conferencia de fgts') ||
+            (amostra.includes('matricula esocial') && amostra.includes('dt. deslig.'))
+        ) {
             return 're_fgts';
         }
 
@@ -140,28 +169,107 @@
     }
 
     function extrairCabecalhoFgtsDigital(linhas, meta) {
-        for (const linha of linhas.slice(0, 25)) {
+        const cabecalho = linhas.slice(0, 35);
+        for (let i = 0; i < cabecalho.length; i++) {
+            const linha = cabecalho[i];
+            const proxLinha = cabecalho[i + 1] || '';
+
             const mEmp = linha.match(/Empregador:\s*([0-9./-]+)/i);
             if (mEmp && !meta.empregador) meta.empregador = mEmp[1].trim();
 
             const mNome = linha.match(/Nome\s+Empregador:\s*(.+?)(?:\s+Qtd\.|\s+Origem:|$)/i);
             if (mNome && !meta.nomeEmpregador) meta.nomeEmpregador = mNome[1].trim();
 
-            const mVenc = linha.match(/Vencimento\s+da\s+Guia:\s*(\d{2}\/\d{2}\/\d{4})/i);
-            if (mVenc && !meta.vencimento) meta.vencimento = mVenc[1].trim();
+            const mGuia = linha.match(/N[uú]mero\s+da\s+Guia:\s*([0-9]{10,}-\d)?/i);
+            if (mGuia && !meta.numeroGuia) {
+                const num = mGuia[1] || (proxLinha.match(/\b([0-9]{10,}-\d)\b/) || [])[1];
+                if (num) meta.numeroGuia = num.trim();
+            }
+            if (!meta.numeroGuia) {
+                const mSolto = linha.match(/\b(\d{16}-\d)\b/);
+                if (mSolto) meta.numeroGuia = mSolto[1];
+            }
 
-            const mTotalGuia = linha.match(/Total\s+da\s+Guia\s*\(FGTS\s*\+\s*Consignado\)\s*:\s*([0-9.,]+)/i);
-            if (mTotalGuia) meta.totalGuiaCentavos = parseParaCentavos(mTotalGuia[1]);
+            const mVenc = linha.match(/Vencimento\s+da\s+Guia:\s*(\d{2}\/\d{2}\/\d{4})?/i);
+            if (mVenc && !meta.vencimento) {
+                const v = mVenc[1] || (proxLinha.match(/\b(\d{2}\/\d{2}\/\d{4})\b/) || [])[1];
+                if (v) meta.vencimento = v.trim();
+            }
 
-            const mQtdFgts = linha.match(/Qtd\.\s*Trabalhadores\s*FGTS:\s*(\d+)/i);
-            if (mQtdFgts) meta.qtdTrabalhadoresDeclarada = Number(mQtdFgts[1]);
+            const mTotalGuia = linha.match(/Total\s+da\s+Guia\s*\(FGTS\s*\+\s*Consignado\)\s*:\s*([0-9.,]+)?/i);
+            if (mTotalGuia) {
+                const val = mTotalGuia[1] || (proxLinha.match(/([0-9]{1,3}(?:\.[0-9]{3})*,\d{2})/) || [])[1];
+                if (val) meta.totalGuiaCentavos = parseParaCentavos(val);
+            }
 
-            const mQtdConsig = linha.match(/Qtd\.\s*Trabalhadores\s*Consignado:\s*(\d+)/i);
-            if (mQtdConsig) meta.qtdTrabalhadoresDeclarada = Number(mQtdConsig[1]);
+            const mQtdFgts = linha.match(/Qtd\.\s*Trabalhadores\s*FGTS:\s*(\d+)?/i);
+            if (mQtdFgts) {
+                const qtd = mQtdFgts[1] || (proxLinha.match(/(\d+)\s*$/) || [])[1];
+                if (qtd) meta.qtdTrabalhadoresDeclarada = Number(qtd);
+            }
+
+            const mQtdConsig = linha.match(/Qtd\.\s*Trabalhadores\s*Consignado:\s*(\d+)?/i);
+            if (mQtdConsig) {
+                const qtd = mQtdConsig[1] || (proxLinha.match(/(\d+)\s*$/) || [])[1];
+                if (qtd) meta.qtdTrabalhadoresDeclarada = Number(qtd);
+            }
 
             const mEmitido = linha.match(/Relat[oó]rio\s+Emitido\s+em:\s*([0-9/:\s]+(?:\([^)]+\))?)/i);
             if (mEmitido && !meta.emitidoEm) meta.emitidoEm = mEmitido[1].trim();
         }
+    }
+
+    function extrairFragmentoNome(linha) {
+        if (!linha) return '';
+        let l = linha.trim();
+        if (!l || l.length < 2) return '';
+        if (/\d{3}\.\d{3}\.\d{3}-\d{2}/.test(l)) return '';
+        if (/^(Estabelecimento|Tomador|Comp\.|Relat|Detalhe|Empregador|Vencimento|Total|Todos os valores|Rela[cç][aã]o)/i.test(l)) return '';
+
+        // Remove prefixo opcional de competência / data de vencimento quando o PDF junta na 1ª linha do nome
+        l = l.replace(/^(?:\d{2}\/\d{4}\s+)(?:(?:\d{2}\/\d{4}|\d{2}\/\d{2}\/\d{4})\s+)?/, '').trim();
+        if (!l || l.length < 2) return '';
+        if (/\d{2}\/\d{2}\/\d{4}|\d{2}\/\d{4}/.test(l)) return '';
+        if (/^[A-ZÀ-Ú][A-ZÀ-Ú\s.'-]+$/i.test(l) && !/[0-9]/.test(l)) {
+            return l;
+        }
+        return '';
+    }
+
+    function reconstruirNomeQuebrado(linhas, idx, nomeInicial, regexLinha) {
+        let nome = (nomeInicial || '').trim();
+        if (!nome) {
+            const partes = [];
+            const fragAnt = idx > 0 ? extrairFragmentoNome(linhas[idx - 1]) : '';
+            if (fragAnt) {
+                const fragAnt2 = idx > 1 && !regexLinha.test(linhas[idx - 2]) ? extrairFragmentoNome(linhas[idx - 2]) : '';
+                if (fragAnt2) partes.push(fragAnt2);
+                partes.push(fragAnt);
+            }
+
+            const fragProx = idx + 1 < linhas.length ? extrairFragmentoNome(linhas[idx + 1]) : '';
+            if (fragProx) {
+                const proxEhSemNome = idx + 2 < linhas.length && (() => {
+                    const mProx = linhas[idx + 2].match(regexLinha);
+                    return Boolean(mProx && !(mProx[3] || '').trim());
+                })();
+                if (!proxEhSemNome) {
+                    partes.push(fragProx);
+                }
+            }
+            return partes.join(' ').trim() || 'TRABALHADOR NÃO IDENTIFICADO';
+        }
+        const fragProx = idx + 1 < linhas.length ? extrairFragmentoNome(linhas[idx + 1]) : '';
+        if (fragProx) {
+            const proxEhSemNome = idx + 2 < linhas.length && (() => {
+                const mProx = linhas[idx + 2].match(regexLinha);
+                return Boolean(mProx && !(mProx[3] || '').trim());
+            })();
+            if (!proxEhSemNome) {
+                nome = `${nome} ${fragProx}`.replace(/\s+/g, ' ').trim();
+            }
+        }
+        return nome;
     }
 
     /**
@@ -173,6 +281,7 @@
             tipo: 'fgts_digital_consignado',
             empregador: '',
             nomeEmpregador: '',
+            numeroGuia: '',
             vencimento: '',
             emitidoEm: '',
             competencia: '',
@@ -186,10 +295,11 @@
         const contratos = [];
         const porTrabalhador = new Map();
 
-        // Linha: Comp(11/2026) Venc(18/12/2026) Nome Matricula CPF Contrato InstFinanc Recibo Valor
-        const regexLinha = /^(\d{2}\/\d{4})\s+(\d{2}\/\d{2}\/\d{4})\s+(.+?)\s+(\S+)\s+(\d{3}\.\d{3}\.\d{3}-\d{2})\s+(\S+)\s+(\d+)\s+(\S+)\s+([0-9.,]+)$/;
+        // Linha: Comp(11/2026) Venc(18/12/2026) [Nome opcional se quebrou em 2 linhas] Matricula CPF Contrato InstFinanc Recibo Valor
+        const regexLinha = /^(\d{2}\/\d{4})\s+(\d{2}\/\d{2}\/\d{4})\s+(?:(.+?)\s+)?(\S+)\s+(\d{3}\.\d{3}\.\d{3}-\d{2})\s+(\S+)\s+(\d+)\s+(\S+)\s+([0-9.,]+)$/;
 
-        for (const linha of linhas) {
+        for (let idx = 0; idx < linhas.length; idx++) {
+            const linha = linhas[idx];
             const mTotal = linha.match(/^Total\s+Consignado\s+([0-9.,]+)$/i);
             if (mTotal) {
                 meta.totalConsignadoDeclaradoCentavos = parseParaCentavos(mTotal[1]);
@@ -201,7 +311,7 @@
 
             const competencia = m[1];
             const vencimento = m[2];
-            const nome = m[3].trim();
+            const nome = reconstruirNomeQuebrado(linhas, idx, m[3], regexLinha);
             const matricula = m[4].trim();
             const cpf = m[5].trim();
             const cpfLimpo = normalizarCpf(cpf);
@@ -276,60 +386,134 @@
             tipo: 'fgts_digital_fgts',
             empregador: '',
             nomeEmpregador: '',
+            numeroGuia: '',
             vencimento: '',
             emitidoEm: '',
             competencia: '',
             qtdTrabalhadoresDeclarada: 0,
             totalGuiaCentavos: 0,
             totalFgtsDeclaradoCentavos: 0,
+            totalFgtsComEncargosDeclaradoCentavos: 0,
+            totalEncargosDeclaradoCentavos: 0,
             totalBaseDeclaradaCentavos: 0
         };
 
         extrairCabecalhoFgtsDigital(linhas, meta);
 
         let estabelecimentoAtual = '';
-        let emRelacaoEstabelecimentos = false;
+        let secaoAtual = 'trabalhadores';
         const trabalhadores = [];
         const estabelecimentosMap = new Map();
+        const tiposValorPorEstab = new Map();
+        const categoriasPorEstab = new Map();
 
-        // Linha de trabalhador no FGTS Digital:
-        // 11/2026 [ref opcional] NOME MATRICULA CPF CATEGORIA VENCIMENTO TIPO_DEP BASE FGTS JUROS ATUALIZ MULTA TOTAL
-        const regexTrabalhador = /^(\d{2}\/\d{4})\s+(?:(\d{2}\/\d{4})\s+)?(.+?)\s+(\S+)\s+(\d{3}\.\d{3}\.\d{3}-\d{2})\s+(\d{3})\s+(\d{2}\/\d{2}\/\d{4})\s+(.+?)\s+([0-9.,]+)\s+([0-9.,]+)\s+([0-9.,]+)\s+([0-9.,]+)\s+([0-9.,]+)\s+([0-9.,]+)$/;
+        // Linha de trabalhador no FGTS Digital (nome opcional caso quebre em 2 linhas no PDF):
+        // 11/2026 [ref opcional] [NOME opcional] MATRICULA CPF CATEGORIA VENCIMENTO TIPO_DEP BASE FGTS JUROS ATUALIZ MULTA TOTAL
+        const regexTrabalhador = /^(\d{2}\/\d{4})\s+(?:(\d{2}\/\d{4})\s+)?(?:(.+?)\s+)?(\S+)\s+(\d{3}\.\d{3}\.\d{3}-\d{2})\s+(\d{3})\s+(\d{2}\/\d{2}\/\d{4})\s+(.+?)\s+([0-9.,]+)\s+([0-9.,]+)\s+([0-9.,]+)\s+([0-9.,]+)\s+([0-9.,]+)\s+([0-9.,]+)$/;
+        const regexTipoValor = /^(\d{2}\/\d{4})\s+(\d+\s*-\s*.+?)\s+(\d+)\s+([0-9.,]+)\s+([0-9.,]+)\s+([0-9.,]+)\s+([0-9.,]+)\s+([0-9.,]+)\s+([0-9.,]+)\s+([0-9.,]+)\s+([0-9.,]+)\s+([0-9.,]+)$/;
+        const regexCategoriaResumo = /^(\d{2}\/\d{4})\s+(\d{3})\s+(\d+)\s+([0-9.,]+)\s+([0-9.,]+)\s+([0-9.,]+)\s+([0-9.,]+)\s+([0-9.,]+)\s+([0-9.,]+)\s+([0-9.,]+)\s+([0-9.,]+)\s+([0-9.,]+)$/;
 
-        for (const linha of linhas) {
+        for (let idx = 0; idx < linhas.length; idx++) {
+            const linha = linhas[idx];
+            if (/^Rela[cç][aã]o\s+de\s+Trabalhadores/i.test(linha)) {
+                secaoAtual = 'trabalhadores';
+                continue;
+            }
+            if (/^Rela[cç][aã]o\s+de\s+Categorias/i.test(linha)) {
+                secaoAtual = 'categorias';
+                continue;
+            }
             if (/^Rela[cç][aã]o\s+de\s+Estabelecimentos/i.test(linha)) {
-                emRelacaoEstabelecimentos = true;
+                secaoAtual = 'estabelecimentos';
                 continue;
             }
-            if (/^Rela[cç][aã]o\s+de\s+Tipos\s+de\s+Valor/i.test(linha) || /^Rela[cç][aã]o\s+de\s+Tomadores/i.test(linha)) {
-                emRelacaoEstabelecimentos = false;
+            if (/^Rela[cç][aã]o\s+de\s+Tipos\s+de\s+Valor/i.test(linha)) {
+                secaoAtual = 'tipos_valor';
+                continue;
+            }
+            if (/^Rela[cç][aã]o\s+de\s+Tomadores/i.test(linha)) {
+                secaoAtual = 'tomadores';
                 continue;
             }
 
-            const mEstab = linha.match(/^Estabelecimento:\s*([0-9./-]+)/i);
+            const mEstab = linha.match(/Estabelecimento:\s*([0-9./-]+)/i);
             if (mEstab) {
                 estabelecimentoAtual = mEstab[1].trim();
                 continue;
             }
+            if (/^Estabelecimento:\s*$/i.test(linha)) {
+                const prox = linhas[idx + 1] || '';
+                const mProxCnpj = prox.match(/^([0-9]{2}\.[0-9]{3}\.[0-9]{3}\/[0-9]{4}-[0-9]{2})/);
+                if (mProxCnpj) {
+                    estabelecimentoAtual = mProxCnpj[1].trim();
+                    continue;
+                }
+            }
 
-            const mTotalEstab = linha.match(/^Total\s+do\s+Estabelecimento\s+([0-9./-]+)\s+([0-9.,]+)\s+([0-9.,]+)/i);
+            const mTotalEstab = linha.match(/^Total\s+do\s+Estabelecimento\s+([0-9./-]+)\s+([0-9.,]+)\s+([0-9.,]+)(.*)$/i);
             if (mTotalEstab) {
                 const cnpj = mTotalEstab[1].trim();
                 const baseCentavos = parseParaCentavos(mTotalEstab[2]);
                 const fgtsCentavos = parseParaCentavos(mTotalEstab[3]);
+                const extras = (mTotalEstab[4] || '').match(/[0-9]{1,3}(?:\.[0-9]{3})*,\d{2}/g) || [];
+                const totalLinhaEstabCentavos = extras.length > 0 ? parseParaCentavos(extras[extras.length - 1]) : fgtsCentavos;
                 const existente = estabelecimentosMap.get(cnpj) || { estabelecimento: cnpj, qtdTrabalhadores: 0 };
                 estabelecimentosMap.set(cnpj, {
                     ...existente,
                     estabelecimento: cnpj,
                     baseCentavos,
                     base: centavosParaReais(baseCentavos),
-                    fgtsCentavos,
-                    fgts: centavosParaReais(fgtsCentavos)
+                    fgtsCentavos: existente.fgtsCentavos || fgtsCentavos,
+                    fgts: centavosParaReais(existente.fgtsCentavos || fgtsCentavos),
+                    totalCentavos: existente.totalCentavos || totalLinhaEstabCentavos,
+                    total: centavosParaReais(existente.totalCentavos || totalLinhaEstabCentavos)
                 });
                 continue;
             }
 
-            if (emRelacaoEstabelecimentos) {
+            if (secaoAtual === 'estabelecimentos') {
+                const mRelEstabCompleto = linha.match(/^(\d{2}\/\d{4})\s+([0-9./-]+)\s+(\d+)\s+([0-9.,]+)\s+([0-9.,]+)\s+([0-9.,]+)\s+([0-9.,]+)\s+([0-9.,]+)\s+([0-9.,]+)\s+([0-9.,]+)\s+([0-9.,]+)\s+([0-9.,]+)$/);
+                if (mRelEstabCompleto) {
+                    const cnpj = mRelEstabCompleto[2].trim();
+                    const qtd = Number(mRelEstabCompleto[3]);
+                    const baseCentavos = parseParaCentavos(mRelEstabCompleto[4]);
+                    const fgtsMensalCentavos = parseParaCentavos(mRelEstabCompleto[5]);
+                    const fgtsRescisorioCentavos = parseParaCentavos(mRelEstabCompleto[6]);
+                    const indCompensatoriaCentavos = parseParaCentavos(mRelEstabCompleto[7]);
+                    const fgtsProcessoCentavos = parseParaCentavos(mRelEstabCompleto[8]);
+                    const jurosCentavos = parseParaCentavos(mRelEstabCompleto[9]);
+                    const atualizCentavos = parseParaCentavos(mRelEstabCompleto[10]);
+                    const multaCentavos = parseParaCentavos(mRelEstabCompleto[11]);
+                    const encargosCentavos = jurosCentavos + atualizCentavos + multaCentavos;
+                    const totalEstabCentavos = parseParaCentavos(mRelEstabCompleto[12]);
+                    const fgtsSemEncargosCentavos = fgtsMensalCentavos + fgtsRescisorioCentavos + indCompensatoriaCentavos + fgtsProcessoCentavos;
+
+                    estabelecimentosMap.set(cnpj, {
+                        estabelecimento: cnpj,
+                        qtdTrabalhadores: qtd,
+                        baseCentavos,
+                        base: centavosParaReais(baseCentavos),
+                        fgtsMensalCentavos,
+                        fgtsMensal: centavosParaReais(fgtsMensalCentavos),
+                        fgtsRescisorioCentavos,
+                        fgtsRescisorio: centavosParaReais(fgtsRescisorioCentavos),
+                        indCompensatoriaCentavos,
+                        indCompensatoria: centavosParaReais(indCompensatoriaCentavos),
+                        fgtsProcessoCentavos,
+                        fgtsProcesso: centavosParaReais(fgtsProcessoCentavos),
+                        jurosCentavos,
+                        atualizCentavos,
+                        multaCentavos,
+                        encargosCentavos,
+                        encargos: centavosParaReais(encargosCentavos),
+                        fgtsCentavos: fgtsSemEncargosCentavos,
+                        fgts: centavosParaReais(fgtsSemEncargosCentavos),
+                        totalCentavos: totalEstabCentavos,
+                        total: centavosParaReais(totalEstabCentavos)
+                    });
+                    continue;
+                }
+
                 const mRelEstab = linha.match(/^(\d{2}\/\d{4})\s+([0-9./-]+)\s+(\d+)\s+([0-9.,]+)\s+([0-9.,]+)/);
                 if (mRelEstab) {
                     const cnpj = mRelEstab[2].trim();
@@ -342,23 +526,101 @@
                         baseCentavos,
                         base: centavosParaReais(baseCentavos),
                         fgtsCentavos,
-                        fgts: centavosParaReais(fgtsCentavos)
+                        fgts: centavosParaReais(fgtsCentavos),
+                        totalCentavos: fgtsCentavos,
+                        total: centavosParaReais(fgtsCentavos)
                     });
                     continue;
                 }
             }
 
-            const mTotalFgts = linha.match(/^Total\s+FGTS\s+([0-9.,]+)\s+([0-9.,]+)/i);
+            if (secaoAtual === 'tipos_valor' && estabelecimentoAtual) {
+                const mTipoVal = linha.match(regexTipoValor);
+                if (mTipoVal) {
+                    const codigoMatch = mTipoVal[2].match(/^(\d+)/);
+                    const jurosC = parseParaCentavos(mTipoVal[9]);
+                    const atualizC = parseParaCentavos(mTipoVal[10]);
+                    const multaC = parseParaCentavos(mTipoVal[11]);
+                    const itemTipo = {
+                        competencia: mTipoVal[1],
+                        codigo: codigoMatch ? codigoMatch[1] : '',
+                        tipoValor: mTipoVal[2].trim(),
+                        qtdTrabalhadores: Number(mTipoVal[3]),
+                        baseCentavos: parseParaCentavos(mTipoVal[4]),
+                        base: centavosParaReais(parseParaCentavos(mTipoVal[4])),
+                        fgtsMensalCentavos: parseParaCentavos(mTipoVal[5]),
+                        fgtsMensal: centavosParaReais(parseParaCentavos(mTipoVal[5])),
+                        fgtsRescisorioCentavos: parseParaCentavos(mTipoVal[6]),
+                        fgtsRescisorio: centavosParaReais(parseParaCentavos(mTipoVal[6])),
+                        indCompensatoriaCentavos: parseParaCentavos(mTipoVal[7]),
+                        indCompensatoria: centavosParaReais(parseParaCentavos(mTipoVal[7])),
+                        fgtsProcessoCentavos: parseParaCentavos(mTipoVal[8]),
+                        fgtsProcesso: centavosParaReais(parseParaCentavos(mTipoVal[8])),
+                        jurosCentavos: jurosC,
+                        atualizCentavos: atualizC,
+                        multaCentavos: multaC,
+                        encargosCentavos: jurosC + atualizC + multaC,
+                        encargos: centavosParaReais(jurosC + atualizC + multaC),
+                        totalCentavos: parseParaCentavos(mTipoVal[12]),
+                        total: centavosParaReais(parseParaCentavos(mTipoVal[12]))
+                    };
+                    if (!tiposValorPorEstab.has(estabelecimentoAtual)) {
+                        tiposValorPorEstab.set(estabelecimentoAtual, []);
+                    }
+                    tiposValorPorEstab.get(estabelecimentoAtual).push(itemTipo);
+                    continue;
+                }
+            }
+
+            if (secaoAtual === 'categorias' && estabelecimentoAtual) {
+                const mCat = linha.match(regexCategoriaResumo);
+                if (mCat) {
+                    const jurosC = parseParaCentavos(mCat[9]);
+                    const atualizC = parseParaCentavos(mCat[10]);
+                    const multaC = parseParaCentavos(mCat[11]);
+                    const itemCat = {
+                        competencia: mCat[1],
+                        categoria: mCat[2],
+                        qtdTrabalhadores: Number(mCat[3]),
+                        baseCentavos: parseParaCentavos(mCat[4]),
+                        base: centavosParaReais(parseParaCentavos(mCat[4])),
+                        fgtsMensalCentavos: parseParaCentavos(mCat[5]),
+                        fgtsRescisorioCentavos: parseParaCentavos(mCat[6]),
+                        indCompensatoriaCentavos: parseParaCentavos(mCat[7]),
+                        fgtsProcessoCentavos: parseParaCentavos(mCat[8]),
+                        encargosCentavos: jurosC + atualizC + multaC,
+                        totalCentavos: parseParaCentavos(mCat[12]),
+                        total: centavosParaReais(parseParaCentavos(mCat[12]))
+                    };
+                    if (!categoriasPorEstab.has(estabelecimentoAtual)) {
+                        categoriasPorEstab.set(estabelecimentoAtual, []);
+                    }
+                    categoriasPorEstab.get(estabelecimentoAtual).push(itemCat);
+                    continue;
+                }
+            }
+
+            const mTotalFgts = linha.match(/^Total\s+FGTS\s+([0-9.,]+)\s+([0-9.,]+)(.*)$/i);
             if (mTotalFgts) {
                 meta.totalBaseDeclaradaCentavos = parseParaCentavos(mTotalFgts[1]);
                 meta.totalFgtsDeclaradoCentavos = parseParaCentavos(mTotalFgts[2]);
+                const valoresExtras = (mTotalFgts[3] || '').match(/[0-9.,]+/g);
+                if (valoresExtras && valoresExtras.length > 0) {
+                    const totalComEnc = parseParaCentavos(valoresExtras[valoresExtras.length - 1]);
+                    if (totalComEnc >= meta.totalFgtsDeclaradoCentavos) {
+                        meta.totalFgtsComEncargosDeclaradoCentavos = totalComEnc;
+                        meta.totalEncargosDeclaradoCentavos = totalComEnc - meta.totalFgtsDeclaradoCentavos;
+                    }
+                }
                 continue;
             }
+
+            if (secaoAtual !== 'trabalhadores') continue;
 
             const mTrab = linha.match(regexTrabalhador);
             if (mTrab) {
                 const competencia = mTrab[1];
-                const nome = mTrab[3].trim();
+                const nome = reconstruirNomeQuebrado(linhas, idx, mTrab[3], regexTrabalhador);
                 const matricula = mTrab[4].trim();
                 const cpf = mTrab[5].trim();
                 const cpfLimpo = normalizarCpf(cpf);
@@ -367,6 +629,11 @@
                 const tipoDeposito = mTrab[8].trim();
                 const baseCentavos = parseParaCentavos(mTrab[9]);
                 const fgtsCentavos = parseParaCentavos(mTrab[10]);
+                const jurosCentavos = parseParaCentavos(mTrab[11]);
+                const atualizCentavos = parseParaCentavos(mTrab[12]);
+                const multaCentavos = parseParaCentavos(mTrab[13]);
+                const encargosCentavos = jurosCentavos + atualizCentavos + multaCentavos;
+                const totalLinhaCentavos = parseParaCentavos(mTrab[14]);
 
                 if (!meta.competencia) meta.competencia = competencia;
 
@@ -383,7 +650,14 @@
                     baseCentavos,
                     base: centavosParaReais(baseCentavos),
                     fgtsCentavos,
-                    fgts: centavosParaReais(fgtsCentavos)
+                    fgts: centavosParaReais(fgtsCentavos),
+                    jurosCentavos,
+                    atualizCentavos,
+                    multaCentavos,
+                    encargosCentavos,
+                    encargos: centavosParaReais(encargosCentavos),
+                    totalLinhaCentavos,
+                    totalLinha: centavosParaReais(totalLinhaCentavos)
                 });
             }
         }
@@ -405,16 +679,24 @@
             if (!est.qtdTrabalhadores) {
                 est.qtdTrabalhadores = contagemPorEstab.get(cnpj) || 0;
             }
+            est.tiposValor = tiposValorPorEstab.get(cnpj) || [];
+            est.categorias = categoriasPorEstab.get(cnpj) || [];
         }
 
         const estabelecimentos = Array.from(estabelecimentosMap.values());
         const totalBaseCalculadaCentavos = trabalhadores.reduce((acc, t) => acc + t.baseCentavos, 0);
         const totalFgtsCalculadoCentavos = trabalhadores.reduce((acc, t) => acc + t.fgtsCentavos, 0);
+        const totalEncargosCalculadoCentavos = trabalhadores.reduce((acc, t) => acc + (t.encargosCentavos || 0), 0);
 
         const totalBaseCentavos = meta.totalBaseDeclaradaCentavos || totalBaseCalculadaCentavos;
         const totalFgtsCentavos = meta.totalFgtsDeclaradoCentavos || totalFgtsCalculadoCentavos;
-        const consignadoImplicitoCentavos = meta.totalGuiaCentavos > totalFgtsCentavos
-            ? meta.totalGuiaCentavos - totalFgtsCentavos
+        const totalEncargosCentavos = meta.totalFgtsComEncargosDeclaradoCentavos
+            ? meta.totalEncargosDeclaradoCentavos
+            : totalEncargosCalculadoCentavos;
+        const totalFgtsComEncargosCentavos = totalFgtsCentavos + totalEncargosCentavos;
+
+        const consignadoImplicitoCentavos = meta.totalGuiaCentavos > totalFgtsComEncargosCentavos
+            ? meta.totalGuiaCentavos - totalFgtsComEncargosCentavos
             : 0;
 
         return {
@@ -422,6 +704,10 @@
                 ...meta,
                 qtdTrabalhadoresCalculada: trabalhadores.length,
                 totalGuia: centavosParaReais(meta.totalGuiaCentavos),
+                totalEncargosCentavos,
+                totalEncargos: centavosParaReais(totalEncargosCentavos),
+                totalFgtsComEncargosCentavos,
+                totalFgtsComEncargos: centavosParaReais(totalFgtsComEncargosCentavos),
                 consignadoImplicitoCentavos,
                 consignadoImplicito: centavosParaReais(consignadoImplicitoCentavos)
             },
@@ -886,7 +1172,7 @@
                     fgtsCentavos: r.totalFgtsCentavos,
                     fgts: r.totalFgts
                 });
-            } else if (r.totalBaseCentavos !== g.baseCentavos) {
+            } else if (r.totalBaseCentavos !== g.baseCentavos || r.totalFgtsCentavos !== g.fgtsCentavos) {
                 divergentesValor.push({
                     filial: r.filial,
                     cnpj: r.cnpj,
@@ -932,16 +1218,23 @@
         // Conciliação por Filial / Estabelecimento (usando CNPJ como elo)
         const porEstabelecimento = [];
         const estabMap = new Map((fgtsDigital.estabelecimentos || []).map((e) => [e.estabelecimento, e]));
+        const cnpjsVisitados = new Set();
+
         for (const f of reFgts.filiais || []) {
+            if (f.cnpj) cnpjsVisitados.add(f.cnpj);
             const est = estabMap.get(f.cnpj);
-            const faltFilial = faltantesNoFgtsDigital.filter((x) => x.cnpj === f.cnpj || x.filial === f.filial);
+            const faltFilial = faltantesNoFgtsDigital.filter((x) => x.cnpj === f.cnpj || (!x.cnpj && x.filial === f.filial));
             const faltBaseFilial = faltFilial.reduce((acc, x) => acc + x.baseCentavos, 0);
             const faltFgtsFilial = faltFilial.reduce((acc, x) => acc + x.fgtsCentavos, 0);
+
+            const sobraFilial = sobrandoNoFgtsDigital.filter((x) => x.estabelecimento === f.cnpj);
+            const sobraFgtsFilial = sobraFilial.reduce((acc, x) => acc + x.fgtsCentavos, 0);
 
             const baseReAjustadaCentavos = f.baseAtivosCentavos - faltBaseFilial;
             const fgtsReAjustadoCentavos = f.fgtsAtivosCentavos - faltFgtsFilial;
             const fgtsDigitalCentavos = est ? est.fgtsCentavos : 0;
             const baseDigitalCentavos = est ? est.baseCentavos : 0;
+            const difEstabCentavos = (fgtsReAjustadoCentavos + sobraFgtsFilial) - fgtsDigitalCentavos;
 
             porEstabelecimento.push({
                 filial: f.filial,
@@ -949,12 +1242,36 @@
                 qtdAtivosRe: f.qtdAtivos,
                 qtdDesligadosRe: f.qtdDesligados,
                 qtdFaltantes: faltFilial.length,
+                qtdSobras: sobraFilial.length,
                 baseReAjustada: centavosParaReais(baseReAjustadaCentavos),
                 baseDigital: centavosParaReais(baseDigitalCentavos),
                 fgtsReAjustado: centavosParaReais(fgtsReAjustadoCentavos),
                 fgtsDigital: centavosParaReais(fgtsDigitalCentavos),
-                difArredondamentoCentavos: fgtsReAjustadoCentavos - fgtsDigitalCentavos,
-                difArredondamento: centavosParaReais(fgtsReAjustadoCentavos - fgtsDigitalCentavos)
+                difArredondamentoCentavos: difEstabCentavos,
+                difArredondamento: centavosParaReais(difEstabCentavos)
+            });
+        }
+
+        // CNPJs presentes no FGTS Digital sem correspondente nas filiais do RE (ex.: sobras exclusivas)
+        for (const [cnpj, est] of estabMap.entries()) {
+            if (cnpjsVisitados.has(cnpj)) continue;
+            const sobraExclusiva = sobrandoNoFgtsDigital.filter((x) => x.estabelecimento === cnpj);
+            const sobraFgtsExclusiva = sobraExclusiva.reduce((acc, x) => acc + x.fgtsCentavos, 0);
+            const difEstabCentavos = sobraFgtsExclusiva - (est.fgtsCentavos || 0);
+
+            porEstabelecimento.push({
+                filial: 'Só Guia',
+                cnpj,
+                qtdAtivosRe: 0,
+                qtdDesligadosRe: 0,
+                qtdFaltantes: 0,
+                qtdSobras: sobraExclusiva.length,
+                baseReAjustada: 0,
+                baseDigital: centavosParaReais(est.baseCentavos || 0),
+                fgtsReAjustado: 0,
+                fgtsDigital: centavosParaReais(est.fgtsCentavos || 0),
+                difArredondamentoCentavos: difEstabCentavos,
+                difArredondamento: centavosParaReais(difEstabCentavos)
             });
         }
 
@@ -1008,6 +1325,210 @@
         };
     }
 
+    /**
+     * Parser para GFD - Guia do FGTS Digital (documento principal da guia).
+     */
+    function parseGfdGuiaFgts(paginasOuTexto) {
+        const linhas = extrairLinhasDePaginasOuTexto(paginasOuTexto);
+        const meta = {
+            tipo: 'gfd_guia_fgts',
+            empregador: '',
+            nomeEmpregador: '',
+            numeroGuia: '',
+            tag: '',
+            vencimento: '',
+            competencia: '',
+            dataGeracao: '',
+            qtdTrabalhadores: 0,
+            valorRecolherCentavos: 0
+        };
+
+        const fgts = {
+            fgtsMensalCentavos: 0,
+            fgtsRescisorioCentavos: 0,
+            indenizacaoCompensatoriaCentavos: 0,
+            encargosFgtsCentavos: 0,
+            totalCentavos: 0,
+            competencias: []
+        };
+
+        const consignado = {
+            consignadoCentavos: 0,
+            encargosConsignadoCentavos: 0,
+            totalCentavos: 0,
+            competencias: []
+        };
+
+        let secao = '';
+        for (let i = 0; i < linhas.length; i++) {
+            const linha = linhas[i];
+            const prox = linhas[i + 1] || '';
+
+            if (/Informa[cç][oõ]es\s+de\s+recolhimentos\s+do\s+FGTS/i.test(linha)) {
+                secao = 'fgts';
+                continue;
+            }
+            if (/Informa[cç][oõ]es\s+de\s+recolhimentos\s+do\s+Consignado/i.test(linha)) {
+                secao = 'consignado';
+                continue;
+            }
+            if (/^Observa[cç][oõ]es/i.test(linha)) {
+                secao = '';
+                continue;
+            }
+
+            if (!meta.numeroGuia) {
+                const mId = linha.match(/\b(\d{10,}-\d)\b/);
+                if (mId) meta.numeroGuia = mId[1];
+            }
+
+            if (!meta.empregador && /CPF\/CNPJ\s+do\s+Empregador/i.test(linha)) {
+                const mEmpMesma = linha.match(/([0-9]{2}\.[0-9]{3}\.[0-9]{3}(?:\/[0-9]{4}-[0-9]{2})?|[0-9]{3}\.[0-9]{3}\.[0-9]{3}-[0-9]{2})/);
+                const mEmpProx = prox.match(/^([0-9]{2}\.[0-9]{3}\.[0-9]{3}(?:\/[0-9]{4}-[0-9]{2})?|[0-9]{3}\.[0-9]{3}\.[0-9]{3}-[0-9]{2})/);
+                if (mEmpMesma) meta.empregador = mEmpMesma[1];
+                else if (mEmpProx) meta.empregador = mEmpProx[1];
+            }
+            if (!meta.empregador) {
+                const mCnpjSolto = linha.match(/^([0-9]{2}\.[0-9]{3}\.[0-9]{3}(?:\/[0-9]{4}-[0-9]{2})?)\b/);
+                if (mCnpjSolto) meta.empregador = mCnpjSolto[1];
+            }
+
+            if (!meta.nomeEmpregador && /Nome\/Raz[aã]o\s+Social\s+do\s+Empregador/i.test(linha)) {
+                const mMesma = linha.match(/Nome\/Raz[aã]o\s+Social\s+do\s+Empregador\s+(.+?)(?:\s+Pagar|\s+Identificador|$)/i);
+                if (mMesma) {
+                    meta.nomeEmpregador = mMesma[1].trim();
+                } else if (prox && !/^(N[uú]m\.|Identificador|Tag|Pagar|Valor)/i.test(prox)) {
+                    // Se o CNPJ veio na mesma linha, remove o CNPJ do início
+                    meta.nomeEmpregador = prox.replace(/^[0-9./-]+\s+/, '').trim();
+                }
+            }
+
+            if (!meta.tag) {
+                const mTag = linha.match(/\b(\d{8}\s+\d{2}\/\d{4}\s+[A-ZÀ-Ú0-9\s/-]+?)(?:\s+Valor\s+a\s+recolher|$)/i);
+                if (mTag) {
+                    meta.tag = mTag[1].trim();
+                }
+            }
+
+            if (!meta.vencimento && /Pagar\s+este\s+documento\s+at[eé]/i.test(linha)) {
+                const mV = linha.match(/(\d{2}\/\d{2}\/\d{4})/) || prox.match(/(\d{2}\/\d{2}\/\d{4})/);
+                if (mV) meta.vencimento = mV[1];
+            }
+            if (!meta.vencimento && /^\d{2}\/\d{2}\/\d{4}$/.test(linha)) {
+                meta.vencimento = linha;
+            }
+
+            if (!meta.valorRecolherCentavos && /Valor\s+a\s+recolher/i.test(linha)) {
+                const mVal = linha.match(/([0-9]{1,3}(?:\.[0-9]{3})*,\d{2})/) || prox.match(/([0-9]{1,3}(?:\.[0-9]{3})*,\d{2})/);
+                if (mVal) meta.valorRecolherCentavos = parseParaCentavos(mVal[1]);
+            }
+
+            const mTotalGuia = linha.match(/^Total\s+da\s+Guia:\s*([0-9.,]+)/i);
+            if (mTotalGuia) {
+                const v = parseParaCentavos(mTotalGuia[1]);
+                if (!meta.valorRecolherCentavos) meta.valorRecolherCentavos = v;
+            }
+
+            const mDataGer = linha.match(/Data\s+de\s+gera[cç][aã]o\s+da\s+Guia:\s*([0-9/]+\s+[àa]s\s+[0-9:]+)/i);
+            if (mDataGer) meta.dataGeracao = mDataGer[1].trim();
+
+            // Linha de total FGTS na GFD: "Total FGTS: 70.214,85 0,00 0,00 0,00 70.214,85"
+            const mTotFgts = linha.match(/^Total\s+FGTS:\s*([0-9.,]+)\s+([0-9.,]+)\s+([0-9.,]+)\s+([0-9.,]+)\s+([0-9.,]+)/i);
+            if (mTotFgts) {
+                fgts.fgtsMensalCentavos = parseParaCentavos(mTotFgts[1]);
+                fgts.fgtsRescisorioCentavos = parseParaCentavos(mTotFgts[2]);
+                fgts.indenizacaoCompensatoriaCentavos = parseParaCentavos(mTotFgts[3]);
+                fgts.encargosFgtsCentavos = parseParaCentavos(mTotFgts[4]);
+                fgts.totalCentavos = parseParaCentavos(mTotFgts[5]);
+                continue;
+            }
+
+            // Linha de total Consignado na GFD: "Total Consignado: 46.183,24 0,00 46.183,24"
+            const mTotConsig = linha.match(/^Total\s+Consignado:\s*([0-9.,]+)\s+([0-9.,]+)\s+([0-9.,]+)/i);
+            if (mTotConsig) {
+                consignado.consignadoCentavos = parseParaCentavos(mTotConsig[1]);
+                consignado.encargosConsignadoCentavos = parseParaCentavos(mTotConsig[2]);
+                consignado.totalCentavos = parseParaCentavos(mTotConsig[3]);
+                continue;
+            }
+
+            // Linha por competência dentro de FGTS: "11/2026 180 70.214,85 0,00 0,00 0,00 70.214,85"
+            const mCompFgts = linha.match(/^(\d{2}\/\d{4})\s+(\d+)\s+([0-9.,]+)\s+([0-9.,]+)\s+([0-9.,]+)\s+([0-9.,]+)\s+([0-9.,]+)$/);
+            if (mCompFgts && secao !== 'consignado') {
+                const comp = mCompFgts[1];
+                const qtd = Number(mCompFgts[2]);
+                if (!meta.competencia) meta.competencia = comp;
+                if (!meta.qtdTrabalhadores) meta.qtdTrabalhadores = qtd;
+                fgts.competencias.push({
+                    competencia: comp,
+                    qtdTrabalhadores: qtd,
+                    fgtsMensalCentavos: parseParaCentavos(mCompFgts[3]),
+                    fgtsRescisorioCentavos: parseParaCentavos(mCompFgts[4]),
+                    indenizacaoCompensatoriaCentavos: parseParaCentavos(mCompFgts[5]),
+                    encargosFgtsCentavos: parseParaCentavos(mCompFgts[6]),
+                    totalCentavos: parseParaCentavos(mCompFgts[7])
+                });
+                continue;
+            }
+
+            // Linha por competência dentro de Consignado: "11/2026 46.183,24 0,00 46.183,24"
+            const mCompConsig = linha.match(/^(\d{2}\/\d{4})\s+([0-9.,]+)\s+([0-9.,]+)\s+([0-9.,]+)$/);
+            if (mCompConsig && secao === 'consignado') {
+                if (!meta.competencia) meta.competencia = mCompConsig[1];
+                consignado.competencias.push({
+                    competencia: mCompConsig[1],
+                    consignadoCentavos: parseParaCentavos(mCompConsig[2]),
+                    encargosConsignadoCentavos: parseParaCentavos(mCompConsig[3]),
+                    totalCentavos: parseParaCentavos(mCompConsig[4])
+                });
+                continue;
+            }
+        }
+
+        if (!fgts.totalCentavos && fgts.competencias.length > 0) {
+            fgts.fgtsMensalCentavos = fgts.competencias.reduce((a, c) => a + c.fgtsMensalCentavos, 0);
+            fgts.fgtsRescisorioCentavos = fgts.competencias.reduce((a, c) => a + c.fgtsRescisorioCentavos, 0);
+            fgts.indenizacaoCompensatoriaCentavos = fgts.competencias.reduce((a, c) => a + c.indenizacaoCompensatoriaCentavos, 0);
+            fgts.encargosFgtsCentavos = fgts.competencias.reduce((a, c) => a + c.encargosFgtsCentavos, 0);
+            fgts.totalCentavos = fgts.competencias.reduce((a, c) => a + c.totalCentavos, 0);
+        }
+        if (!consignado.totalCentavos && consignado.competencias.length > 0) {
+            consignado.consignadoCentavos = consignado.competencias.reduce((a, c) => a + c.consignadoCentavos, 0);
+            consignado.encargosConsignadoCentavos = consignado.competencias.reduce((a, c) => a + c.encargosConsignadoCentavos, 0);
+            consignado.totalCentavos = consignado.competencias.reduce((a, c) => a + c.totalCentavos, 0);
+        }
+        if (!meta.valorRecolherCentavos) {
+            meta.valorRecolherCentavos = fgts.totalCentavos + consignado.totalCentavos;
+        }
+
+        return {
+            meta: {
+                ...meta,
+                valorRecolher: centavosParaReais(meta.valorRecolherCentavos)
+            },
+            fgts: {
+                ...fgts,
+                fgtsMensal: centavosParaReais(fgts.fgtsMensalCentavos),
+                fgtsRescisorio: centavosParaReais(fgts.fgtsRescisorioCentavos),
+                indenizacaoCompensatoria: centavosParaReais(fgts.indenizacaoCompensatoriaCentavos),
+                encargosFgts: centavosParaReais(fgts.encargosFgtsCentavos),
+                total: centavosParaReais(fgts.totalCentavos)
+            },
+            consignado: {
+                ...consignado,
+                consignado: centavosParaReais(consignado.consignadoCentavos),
+                encargosConsignado: centavosParaReais(consignado.encargosConsignadoCentavos),
+                total: centavosParaReais(consignado.totalCentavos)
+            },
+            totalFgtsCentavos: fgts.totalCentavos,
+            totalFgts: centavosParaReais(fgts.totalCentavos),
+            totalConsignadoCentavos: consignado.totalCentavos,
+            totalConsignado: centavosParaReais(consignado.totalCentavos),
+            valorRecolherCentavos: meta.valorRecolherCentavos,
+            valorRecolher: centavosParaReais(meta.valorRecolherCentavos)
+        };
+    }
+
     return {
         normalizarTexto,
         normalizarCpf,
@@ -1018,6 +1539,7 @@
         detectarTipoRelatorio,
         parseFgtsDigitalConsignado,
         parseFgtsDigitalFgts,
+        parseGfdGuiaFgts,
         parseReFgts,
         cruzarConsignadoFolhaVsGuia,
         cruzarReVsFgtsDigital,

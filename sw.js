@@ -1,7 +1,7 @@
 // sw.js - Service Worker para Ferramentas DP (PWA Offline)
-// Versão incrementada: Análise de Consignado de Folha (TOTVS / Protheus).
-const CACHE_NAME = 'ferramentas-dp-v1.0.35';
-const DYNAMIC_CACHE = 'ferramentas-dp-dynamic-v1.0.35';
+// Versão incrementada: Rateio do FGTS Digital por CNPJ (TOTVS / Protheus).
+const CACHE_NAME = 'ferramentas-dp-v1.0.47';
+const DYNAMIC_CACHE = 'ferramentas-dp-dynamic-v1.0.47';
 
 const PRECACHE_ASSETS = [
   '/',
@@ -66,8 +66,13 @@ const PRECACHE_ASSETS = [
   '/js/totvs/analise-fechamento.js',
   '/pages/totvs/analise-consignado.html',
   '/js/totvs/analise-consignado-parser.js',
+  '/js/totvs/analise-fgts-parser.js',
   '/js/totvs/analise-consignado-export.js',
   '/js/totvs/analise-consignado.js',
+  '/pages/totvs/rateio-fgts.html',
+  '/js/totvs/rateio-fgts-engine.js',
+  '/js/totvs/rateio-fgts-export.js',
+  '/js/totvs/rateio-fgts.js',
   '/pages/simuladores/hub.html',
   '/pages/simuladores/custo-funcionario.html',
   '/pages/consultas.html',
@@ -239,7 +244,23 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // 2. Estratégia para Recursos Estáticos (CSS, JS, Imagens, Fontes, CDN) -> Stale-While-Revalidate
+  // 2. Recursos locais (.js / .css ou com versão na query) -> Network First para refletir atualizações imediatamente
+  if (url.origin === self.location.origin && (url.pathname.endsWith('.js') || url.pathname.endsWith('.css') || url.search)) {
+    event.respondWith(
+      fetch(req)
+        .then((networkRes) => {
+          if (networkRes && networkRes.status === 200) {
+            const resClone = networkRes.clone();
+            caches.open(DYNAMIC_CACHE).then((cache) => cache.put(req, resClone));
+          }
+          return networkRes;
+        })
+        .catch(() => caches.match(req, { ignoreSearch: !url.search }))
+    );
+    return;
+  }
+
+  // 3. Demais recursos estáticos (Imagens, Fontes, CDN) -> Stale-While-Revalidate
   event.respondWith(
     caches.match(req, { ignoreSearch: true }).then((cachedRes) => {
       const fetchPromise = fetch(req)

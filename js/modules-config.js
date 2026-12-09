@@ -38,8 +38,15 @@ window.MODULES_CONFIG = [
     },
     {
         id: "totvs-analise-consignado",
-        title: "Análise de Consignado de Folha",
+        title: "Análise de FGTS e Consignado",
         path: "analise-consignado.html",
+        accessible: true,
+        roleRequired: "public"
+    },
+    {
+        id: "totvs-rateio-fgts",
+        title: "Rateio do FGTS por CNPJ",
+        path: "rateio-fgts.html",
         accessible: true,
         roleRequired: "public"
     },

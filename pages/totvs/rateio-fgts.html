@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Rateio do FGTS Digital por CNPJ (TOTVS / Protheus) - Ferramentas DP</title>
+
+    <link rel="stylesheet" href="../../css/style.css">
+
+    <script>if(localStorage.getItem("menuRetraido") === "true") document.documentElement.classList.add("menu-fechado");</script>
+
+    <script src="../../js/head-manager.js"></script>
+    <style>
+        .rateio-slots-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+            gap: 12px;
+            margin-top: 16px;
+            text-align: left;
+        }
+        .rateio-slot-card {
+            padding: 12px 14px;
+            border-radius: var(--borda-raio, 8px);
+            border: 1px solid var(--cor-borda, #e2e8f0);
+            background-color: var(--cor-card-subtle-bg, #f8fafc);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+        }
+        .rateio-kpis-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+            gap: 12px;
+            margin-bottom: 16px;
+        }
+        .rateio-kpi-card {
+            padding: 14px 16px;
+            border-radius: var(--borda-raio, 8px);
+            border: 1px solid var(--cor-borda, #e2e8f0);
+            background-color: var(--cor-card-subtle-bg, #f8fafc);
+        }
+        .rateio-kpi-label {
+            font-size: 0.8rem;
+            font-weight: 600;
+            color: var(--cor-texto-secundario, #64748b);
+            margin-bottom: 6px;
+        }
+        .rateio-kpi-value {
+            font-size: 1.25rem;
+            font-weight: 700;
+            font-variant-numeric: tabular-nums;
+            color: var(--cor-texto-principal, #1e293b);
+        }
+        .rateio-kpi-sub {
+            font-size: 0.78rem;
+            color: var(--cor-texto-secundario, #64748b);
+            margin-top: 4px;
+        }
+        .num-col {
+            text-align: right;
+            font-variant-numeric: tabular-nums;
+            white-space: nowrap;
+        }
+        .rateio-alert-box {
+            padding: 12px 14px;
+            border-radius: var(--borda-raio, 8px);
+            border: 1px solid var(--cor-borda, #e2e8f0);
+            background-color: var(--cor-card-subtle-bg, #f8fafc);
+            color: var(--cor-texto-principal, #1e293b);
+            margin-bottom: 12px;
+            font-size: 0.88rem;
+            text-align: left;
+        }
+        .rateio-alert-box--danger {
+            border-color: var(--cor-text-danger, #b91c1c);
+            color: var(--cor-text-danger, #b91c1c);
+        }
+        .rateio-alert-box--info {
+            border-color: var(--cor-destaque, #2563eb);
+            color: var(--cor-text-info, #1e3a8a);
+        }
+        .cnpj-detail-card {
+            border: 1px solid var(--cor-borda, #e2e8f0);
+            border-radius: var(--borda-raio, 8px);
+            background-color: var(--cor-card-subtle-bg, #f8fafc);
+            margin-bottom: 12px;
+            overflow: hidden;
+        }
+        .cnpj-detail-card summary {
+            cursor: pointer;
+            padding: 12px 16px;
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            background-color: var(--cor-card-bg, #ffffff);
+            list-style: none;
+        }
+        .cnpj-detail-card summary::-webkit-details-marker {
+            display: none;
+        }
+        .cnpj-detail-card[open] summary {
+            border-bottom: 1px solid var(--cor-borda, #e2e8f0);
+        }
+        .cnpj-detail-body {
+            padding: 14px 16px;
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+        }
+        .cnpj-subblock-title {
+            margin: 0 0 8px 0;
+            font-size: 0.92rem;
+            color: var(--cor-texto-principal, #1e293b);
+        }
+        .filtro-inline-control {
+            max-width: 240px;
+        }
+        @media (max-width: 480px) {
+            .filtro-inline-control {
+                max-width: 100%;
+                width: 100%;
+            }
+        }
+    </style>
+</head>
+
+<body class="preload">
+
+    <div id="sidebar-placeholder"></div>
+
+    <main class="main-content">
+        <header class="main-header">
+            <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px;">
+                <div class="main-header-info">
+                    <h1>Rateio do FGTS Digital por CNPJ</h1>
+                    <p class="subtitle">Importe os 3 relatórios da guia (GFD, Detalhe FGTS e Detalhe Consignado) para ratear e detalhar os valores por CNPJ</p>
+                </div>
+                <a href="hub.html" class="btn-action btn-secondary">Voltar para TOTVS / Protheus</a>
+            </div>
+        </header>
+
+        <section class="module-card module-card--static">
+            <div style="display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; margin-bottom: 6px;">
+                <h2 style="margin: 0; font-size: 1.08rem;">Importação dos Relatórios da Guia (PDF)</h2>
+                <button id="btn-limpar-tudo" type="button" class="btn-action btn-secondary" style="display: none;">Limpar Arquivos</button>
+            </div>
+            <p class="subtitle">Arraste ou selecione os 3 PDFs de uma mesma guia juntos (ou 1 de cada vez): GFD, Detalhe FGTS e Detalhe Consignado</p>
+
+            <div class="upload-zone" id="upload-zone-rateio" data-accept=".pdf" data-multiple="true" data-title="Importar PDFs do FGTS Digital" data-desc="Arraste e solte aqui a GFD, o Detalhe FGTS e o Detalhe Consignado">
+                <input type="file" id="file-input-rateio" multiple accept=".pdf" class="input-file-hidden">
+                <label for="file-input-rateio" class="btn-action">
+                    <svg
+                        class="lucide lucide-folder"
+                        xmlns="http://www.w3.org/2000/svg" width="1.2em" height="1.2em" style="vertical-align: middle;"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        aria-hidden="true"
+                    >
+                        <path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" />
+                    </svg>
+                    Selecionar PDF(s)
+                </label>
+            </div>
+
+            <div class="rateio-slots-grid">
+                <div id="slot-gfd" class="rateio-slot-card">
+                    <div style="display: flex; align-items: center; gap: 10px; min-width: 0;">
+                        <span id="icon-slot-gfd" style="font-weight: 700; color: var(--cor-texto-secundario, #64748b); flex-shrink: 0;">○</span>
+                        <div style="min-width: 0;">
+                            <div style="font-weight: 600; font-size: 0.9rem; color: var(--cor-texto-principal, #1e293b);">1. GFD — Guia do FGTS Digital</div>
+                            <div style="font-size: 0.76rem; color: var(--cor-texto-secundario, #64748b);">Documento principal com total a recolher</div>
+                            <div id="status-slot-gfd" style="font-size: 0.8rem; color: var(--cor-texto-secundario, #64748b); margin-top: 2px;">Aguardando arquivo</div>
+                        </div>
+                    </div>
+                    <button type="button" class="btn-limpar-slot btn-action btn-secondary" data-slot="gfd" style="display: none; padding: 4px 8px; font-size: 0.76rem; flex-shrink: 0;">Limpar</button>
+                </div>
+
+                <div id="slot-fgtsDigital" class="rateio-slot-card">
+                    <div style="display: flex; align-items: center; gap: 10px; min-width: 0;">
+                        <span id="icon-slot-fgtsDigital" style="font-weight: 700; color: var(--cor-texto-secundario, #64748b); flex-shrink: 0;">○</span>
+                        <div style="min-width: 0;">
+                            <div style="font-weight: 600; font-size: 0.9rem; color: var(--cor-texto-principal, #1e293b);">2. Detalhe da Guia — FGTS</div>
+                            <div style="font-size: 0.76rem; color: var(--cor-texto-secundario, #64748b);">Estabelecimentos (CNPJ), tipos de valor e trabalhadores</div>
+                            <div id="status-slot-fgtsDigital" style="font-size: 0.8rem; color: var(--cor-texto-secundario, #64748b); margin-top: 2px;">Aguardando arquivo</div>
+                        </div>
+                    </div>
+                    <button type="button" class="btn-limpar-slot btn-action btn-secondary" data-slot="fgtsDigital" style="display: none; padding: 4px 8px; font-size: 0.76rem; flex-shrink: 0;">Limpar</button>
+                </div>
+
+                <div id="slot-fgtsConsignado" class="rateio-slot-card">
+                    <div style="display: flex; align-items: center; gap: 10px; min-width: 0;">
+                        <span id="icon-slot-fgtsConsignado" style="font-weight: 700; color: var(--cor-texto-secundario, #64748b); flex-shrink: 0;">○</span>
+                        <div style="min-width: 0;">
+                            <div style="font-weight: 600; font-size: 0.9rem; color: var(--cor-texto-principal, #1e293b);">3. Detalhe da Guia — Consignado</div>
+                            <div style="font-size: 0.76rem; color: var(--cor-texto-secundario, #64748b);">Contratos eConsignado vinculados por CPF/Matrícula</div>
+                            <div id="status-slot-fgtsConsignado" style="font-size: 0.8rem; color: var(--cor-texto-secundario, #64748b); margin-top: 2px;">Aguardando arquivo</div>
+                        </div>
+                    </div>
+                    <button type="button" class="btn-limpar-slot btn-action btn-secondary" data-slot="fgtsConsignado" style="display: none; padding: 4px 8px; font-size: 0.76rem; flex-shrink: 0;">Limpar</button>
+                </div>
+            </div>
+        </section>
+
+        <!-- Barra de Meta e Exportação -->
+        <section id="meta-rateio-section" class="module-card module-card--static" style="display: none; text-align: left;">
+            <div style="display: flex; flex-wrap: wrap; gap: 14px; align-items: center; justify-content: space-between;">
+                <div id="meta-rateio-info" style="display: flex; flex-wrap: wrap; gap: 14px; font-size: 0.88rem; color: var(--cor-texto-secundario, #64748b);"></div>
+                <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+                    <button id="btn-copiar-rateio" type="button" class="btn-action btn-secondary">Copiar Resumo</button>
+                    <button id="btn-exportar-excel" type="button" class="btn-action" style="background-color: var(--cor-text-success, #047857);">Baixar em Planilha (.xlsx)</button>
+                    <button id="btn-exportar-pdf" type="button" class="btn-action" style="background-color: var(--cor-text-danger, #b91c1c);">Baixar em PDF</button>
+                </div>
+            </div>
+        </section>
+
+        <div id="rateio-alertas-container" style="display: none;"></div>
+
+        <!-- Seção de Pendências (se algum trabalhador do Consignado não tiver CNPJ único identificado) -->
+        <section id="pendencias-rateio-section" class="module-card module-card--static" style="display: none; text-align: left;">
+            <h2 style="margin: 0 0 4px 0; font-size: 1.05rem; color: var(--cor-text-danger, #b91c1c);">Pendências de Consignado (Definir CNPJ Manualmente)</h2>
+            <p class="subtitle" style="margin-bottom: 12px;">Selecione o CNPJ de destino para cada trabalhador abaixo que não pôde ser vinculado automaticamente ao Detalhe FGTS.</p>
+            <div class="table-responsive" tabindex="0" role="region" aria-label="Pendências de consignado sem CNPJ">
+                <table class="data-table" id="tabela-pendencias-rateio">
+                    <thead>
+                        <tr>
+                            <th>Trabalhador</th>
+                            <th>CPF</th>
+                            <th>Matrícula</th>
+                            <th class="num-col">Contratos</th>
+                            <th class="num-col">Valor (R$)</th>
+                            <th>Motivo</th>
+                            <th>Atribuir ao CNPJ</th>
+                        </tr>
+                    </thead>
+                    <tbody id="tabela-pendencias-body"></tbody>
+                    <tfoot id="tabela-pendencias-foot"></tfoot>
+                </table>
+            </div>
+        </section>
+
+        <!-- Resumo e Tabela Consolidada por CNPJ -->
+        <section id="consolidado-rateio-section" class="module-card module-card--static" style="display: none; text-align: left;">
+            <div style="display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; margin-bottom: 12px;">
+                <div>
+                    <h2 style="margin: 0 0 4px 0; font-size: 1.08rem;">Rateio Consolidado por CNPJ (Estabelecimento)</h2>
+                    <p class="subtitle" style="margin: 0;">Soma do FGTS + Consignado por CNPJ com conferência direta contra o total oficial da GFD</p>
+                </div>
+                <span id="badge-status-conferencia" style="font-weight: 700; font-size: 0.9rem;"></span>
+            </div>
+
+            <div id="kpis-rateio-grid" class="rateio-kpis-grid"></div>
+
+            <div class="table-responsive" tabindex="0" role="region" aria-label="Tabela de rateio consolidado por CNPJ">
+                <table class="data-table" id="tabela-rateio-cnpj">
+                    <thead>
+                        <tr>
+                            <th>CNPJ Estabelecimento</th>
+                            <th class="num-col">Trab. FGTS</th>
+                            <th class="num-col">Base FGTS (R$)</th>
+                            <th class="num-col">FGTS Mensal (R$)</th>
+                            <th class="num-col">Rescisório / Ind. (R$)</th>
+                            <th class="num-col">Encargos FGTS (R$)</th>
+                            <th class="num-col">Total FGTS (R$)</th>
+                            <th class="num-col">Trab. Consig.</th>
+                            <th class="num-col">Consignado (R$)</th>
+                            <th class="num-col">Total CNPJ (R$)</th>
+                            <th class="num-col">%</th>
+                        </tr>
+                    </thead>
+                    <tbody id="tabela-rateio-body"></tbody>
+                    <tfoot id="tabela-rateio-foot"></tfoot>
+                </table>
+            </div>
+        </section>
+
+        <!-- Detalhamento por CNPJ (Tipos de Valor FGTS + Trabalhadores FGTS e Consignado) -->
+        <section id="detalhamento-rateio-section" class="module-card module-card--static" style="display: none; text-align: left;">
+            <div style="display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; margin-bottom: 14px;">
+                <div>
+                    <h2 style="margin: 0 0 4px 0; font-size: 1.08rem;">Detalhamento por CNPJ (Composição FGTS e Consignado)</h2>
+                    <p class="subtitle" style="margin: 0;">Expanda cada CNPJ para visualizar a quebra por Tipo de Valor (Mensal, 13º, Aprendiz, Rescisório) e a relação de trabalhadores</p>
+                </div>
+                <div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center;">
+                    <select id="filtro-detalhe-cnpj" class="form-control filtro-inline-control" aria-label="Filtrar detalhamento por CNPJ">
+                        <option value="">Todos os CNPJs</option>
+                    </select>
+                    <input type="text" id="busca-detalhe-trabalhador" class="form-control filtro-inline-control" placeholder="Buscar trabalhador ou CPF..." aria-label="Buscar trabalhador ou CPF">
+                    <button id="btn-expandir-todos" type="button" class="btn-action btn-secondary">Expandir Todos</button>
+                    <button id="btn-recolher-todos" type="button" class="btn-action btn-secondary">Recolher Todos</button>
+                </div>
+            </div>
+
+            <div id="detalhamento-cnpjs-container"></div>
+        </section>
+    </main>
+
+    <div id="toast-container"></div>
+
+    <script src="../../js/loader.js" defer></script>
+    <script src="../../js/totvs/analise-fgts-parser.js?v=1.0.47" defer></script>
+    <script src="../../js/totvs/rateio-fgts-engine.js?v=1.0.47" defer></script>
+    <script src="../../js/totvs/rateio-fgts-export.js?v=1.0.47" defer></script>
+    <script src="../../js/totvs/rateio-fgts.js?v=1.0.47" defer></script>
+</body>
+
+</html>

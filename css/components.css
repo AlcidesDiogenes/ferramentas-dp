@@ -104,6 +104,14 @@
     box-shadow: 0 12px 24px -4px rgba(0, 0, 0, 0.15), 0 0 0 3px rgba(2, 132, 199, 0.25);
 }
 
+.module-card.module-card--static:hover,
+.module-card.module-card--static:focus-within,
+.module-card.module-card--static:focus-visible {
+    transform: none;
+    border-color: var(--cor-borda);
+    box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05);
+}
+
 .modules-grid .module-card {
     display: flex;
     flex-direction: column;
