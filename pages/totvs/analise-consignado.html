@@ -22,64 +22,278 @@
             <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px;">
                 <div>
                     <h1>Análise de Consignado de Folha (TOTVS / Protheus)</h1>
-                    <p class="subtitle">Importe o PDF da Folha Analítica (GPER106) para listar automaticamente os descontos de eConsignado por colaborador e conferir com o Total Empresa</p>
+                    <p class="subtitle">Importe um relatório por vez ou combine Folha Analítica, FGTS Digital (Consignado e FGTS) e RE do FGTS para conferência e cruzamento automático</p>
                 </div>
                 <a href="hub.html" class="btn-action btn-secondary">Voltar para TOTVS / Protheus</a>
             </div>
         </header>
 
-        <section class="module-card">
+        <section class="module-card" style="text-align: left;">
             <div style="display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; margin-bottom: 6px;">
-                <h3 style="margin: 0;">Importação da Folha Analítica (.pdf)</h3>
-                <button id="btn-limpar-arquivo" type="button" class="btn-action btn-secondary" style="display: none;">Limpar Arquivo</button>
-            </div>
-            <p class="subtitle">O sistema identifica dinamicamente qualquer rubrica de desconto de consignado (eConsignado) na coluna Descontos, ignorando provisões (ex.: 876 PROV.ECONSIG) e bases.</p>
-
-            <div class="upload-zone" id="upload-zone-consignado" data-accept=".pdf" data-multiple="false" data-title="Importar Folha Analítica (PDF)" data-desc="Arraste e solte aqui o PDF da Folha Analítica do TOTVS Protheus">
-                <input type="file" id="file-input-consignado" accept=".pdf" class="input-file-hidden">
-                <label for="file-input-consignado" class="btn-action">
-                    <svg
-                        class="lucide lucide-file-text"
-                        xmlns="http://www.w3.org/2000/svg" width="1.2em" height="1.2em" style="vertical-align: middle;"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        stroke-width="2"
-                        stroke-linecap="round"
-                        stroke-linejoin="round"
-                        aria-hidden="true"
-                    >
-                        <path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z" />
-                        <path d="M14 2v4a2 2 0 0 0 2 2h4" />
-                        <path d="M10 9H8" />
-                        <path d="M16 13H8" />
-                        <path d="M16 17H8" />
-                    </svg>
-                    Selecionar PDF
-                </label>
+                <div>
+                    <h3 style="margin: 0;">Importação dos Relatórios (.pdf)</h3>
+                    <p class="subtitle" style="margin: 4px 0 0;">Você pode enviar apenas 1 relatório por vez ou combinar quantos precisar — os cruzamentos são ativados automaticamente.</p>
+                </div>
+                <button id="btn-limpar-tudo" type="button" class="btn-action btn-secondary" style="display: none;">Limpar Todos</button>
             </div>
 
-            <ul id="lista-arquivo-consignado" class="file-status-list" style="display: none;" aria-hidden="true"></ul>
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; margin-top: 14px;">
+                <!-- Slot 1: Folha Analítica -->
+                <div class="upload-slot-card" id="slot-folha" data-slot="folha" style="border: 1px solid var(--cor-borda, #e2e8f0); border-radius: var(--borda-raio, 8px); padding: 14px; background-color: var(--cor-card-subtle-bg, #f8fafc); display: flex; flex-direction: column; gap: 10px;">
+                    <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 8px;">
+                        <div>
+                            <strong style="font-size: 0.95rem; color: var(--cor-texto-principal, #1e293b);">1. Folha Analítica (TOTVS)</strong>
+                            <div style="font-size: 0.8rem; color: var(--cor-texto-secundario, #64748b);">GPER106 — eConsignado descontado</div>
+                        </div>
+                        <button type="button" class="btn-limpar-slot btn-action btn-secondary" data-slot="folha" style="display: none; padding: 4px 8px; font-size: 0.78rem;">Limpar</button>
+                    </div>
+                    <div id="status-slot-folha" style="font-size: 0.82rem; color: var(--cor-texto-secundario, #64748b); min-height: 20px;">Nenhum arquivo carregado</div>
+                    <div>
+                        <input type="file" id="file-input-folha" accept=".pdf" class="input-file-hidden">
+                        <label for="file-input-folha" class="btn-action" style="width: 100%; justify-content: center; cursor: pointer;">Selecionar PDF</label>
+                    </div>
+                </div>
+
+                <!-- Slot 2: FGTS Digital - Consignado -->
+                <div class="upload-slot-card" id="slot-fgtsConsignado" data-slot="fgtsConsignado" style="border: 1px solid var(--cor-borda, #e2e8f0); border-radius: var(--borda-raio, 8px); padding: 14px; background-color: var(--cor-card-subtle-bg, #f8fafc); display: flex; flex-direction: column; gap: 10px;">
+                    <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 8px;">
+                        <div>
+                            <strong style="font-size: 0.95rem; color: var(--cor-texto-principal, #1e293b);">2. FGTS Digital — Consignado</strong>
+                            <div style="font-size: 0.8rem; color: var(--cor-texto-secundario, #64748b);">Detalhe da Guia (Contratos Consignado)</div>
+                        </div>
+                        <button type="button" class="btn-limpar-slot btn-action btn-secondary" data-slot="fgtsConsignado" style="display: none; padding: 4px 8px; font-size: 0.78rem;">Limpar</button>
+                    </div>
+                    <div id="status-slot-fgtsConsignado" style="font-size: 0.82rem; color: var(--cor-texto-secundario, #64748b); min-height: 20px;">Nenhum arquivo carregado</div>
+                    <div>
+                        <input type="file" id="file-input-fgtsConsignado" accept=".pdf" class="input-file-hidden">
+                        <label for="file-input-fgtsConsignado" class="btn-action" style="width: 100%; justify-content: center; cursor: pointer;">Selecionar PDF</label>
+                    </div>
+                </div>
+
+                <!-- Slot 3: FGTS Digital - FGTS -->
+                <div class="upload-slot-card" id="slot-fgtsDigital" data-slot="fgtsDigital" style="border: 1px solid var(--cor-borda, #e2e8f0); border-radius: var(--borda-raio, 8px); padding: 14px; background-color: var(--cor-card-subtle-bg, #f8fafc); display: flex; flex-direction: column; gap: 10px;">
+                    <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 8px;">
+                        <div>
+                            <strong style="font-size: 0.95rem; color: var(--cor-texto-principal, #1e293b);">3. FGTS Digital — FGTS</strong>
+                            <div style="font-size: 0.8rem; color: var(--cor-texto-secundario, #64748b);">Detalhe da Guia (Relação FGTS)</div>
+                        </div>
+                        <button type="button" class="btn-limpar-slot btn-action btn-secondary" data-slot="fgtsDigital" style="display: none; padding: 4px 8px; font-size: 0.78rem;">Limpar</button>
+                    </div>
+                    <div id="status-slot-fgtsDigital" style="font-size: 0.82rem; color: var(--cor-texto-secundario, #64748b); min-height: 20px;">Nenhum arquivo carregado</div>
+                    <div>
+                        <input type="file" id="file-input-fgtsDigital" accept=".pdf" class="input-file-hidden">
+                        <label for="file-input-fgtsDigital" class="btn-action" style="width: 100%; justify-content: center; cursor: pointer;">Selecionar PDF</label>
+                    </div>
+                </div>
+
+                <!-- Slot 4: RE do FGTS -->
+                <div class="upload-slot-card" id="slot-reFgts" data-slot="reFgts" style="border: 1px solid var(--cor-borda, #e2e8f0); border-radius: var(--borda-raio, 8px); padding: 14px; background-color: var(--cor-card-subtle-bg, #f8fafc); display: flex; flex-direction: column; gap: 10px;">
+                    <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 8px;">
+                        <div>
+                            <strong style="font-size: 0.95rem; color: var(--cor-texto-principal, #1e293b);">4. RE do FGTS (Folha)</strong>
+                            <div style="font-size: 0.8rem; color: var(--cor-texto-secundario, #64748b);">Relatório Conferência de FGTS</div>
+                        </div>
+                        <button type="button" class="btn-limpar-slot btn-action btn-secondary" data-slot="reFgts" style="display: none; padding: 4px 8px; font-size: 0.78rem;">Limpar</button>
+                    </div>
+                    <div id="status-slot-reFgts" style="font-size: 0.82rem; color: var(--cor-texto-secundario, #64748b); min-height: 20px;">Nenhum arquivo carregado</div>
+                    <div>
+                        <input type="file" id="file-input-reFgts" accept=".pdf" class="input-file-hidden">
+                        <label for="file-input-reFgts" class="btn-action" style="width: 100%; justify-content: center; cursor: pointer;">Selecionar PDF</label>
+                    </div>
+                </div>
+            </div>
         </section>
 
+        <!-- Barra de Metadados e Exportação -->
         <section id="meta-consignado-section" class="module-card" style="display: none; text-align: left;">
             <div style="display: flex; flex-wrap: wrap; gap: 16px; align-items: center; justify-content: space-between;">
-                <div style="display: flex; flex-wrap: wrap; gap: 20px; font-size: 0.92rem; color: var(--cor-texto-secundario, #64748b);">
-                    <span><strong>Filial:</strong> <span id="meta-filial">-</span></span>
-                    <span><strong>Emissão:</strong> <span id="meta-emissao">-</span></span>
-                    <span><strong>Colaboradores analisados:</strong> <span id="meta-total-analisados">0</span></span>
-                    <span><strong>Com consignado:</strong> <span id="meta-qtd-consignado">0</span></span>
-                </div>
+                <div id="meta-resumo-badges" style="display: flex; flex-wrap: wrap; gap: 16px; font-size: 0.9rem; color: var(--cor-texto-secundario, #64748b);"></div>
                 <div style="display: flex; gap: 10px; flex-wrap: wrap;">
                     <button id="btn-copiar-resumo" type="button" class="btn-action btn-secondary">Copiar Resumo</button>
-                    <button id="btn-exportar-excel" type="button" class="btn-action" style="background-color: var(--cor-text-success, #16a34a);">Baixar em Planilha (.xlsx)</button>
-                    <button id="btn-exportar-pdf" type="button" class="btn-action" style="background-color: var(--cor-text-danger, #dc2626);">Baixar em PDF</button>
+                    <button id="btn-exportar-excel" type="button" class="btn-action" style="background-color: var(--cor-text-success, #047857);">Baixar em Planilha (.xlsx)</button>
+                    <button id="btn-exportar-pdf" type="button" class="btn-action" style="background-color: var(--cor-text-danger, #b91c1c);">Baixar em PDF</button>
                 </div>
             </div>
         </section>
 
+        <!-- Cruzamento 1: Consignado (Folha x FGTS Digital Consignado) -->
+        <section id="cruzamento-consignado-section" class="module-card" style="display: none; text-align: left;">
+            <div style="display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; margin-bottom: 12px;">
+                <div>
+                    <h3 style="margin-bottom: 4px;">Cruzamento Consignado: Folha Analítica × FGTS Digital</h3>
+                    <p class="subtitle" style="margin: 0;">Conferência colaborador a colaborador entre o eConsignado descontado na Folha e a Guia do FGTS Digital</p>
+                </div>
+                <div style="display: flex; flex-wrap: wrap; gap: 10px; align-items: center;">
+                    <select id="filtro-cruz-consignado" class="form-control" style="max-width: 220px;" aria-label="Filtrar status do cruzamento de consignado">
+                        <option value="">Todos os status</option>
+                        <option value="divergente">Divergência de valor</option>
+                        <option value="so_folha">Só na Folha</option>
+                        <option value="so_guia">Só no FGTS Digital</option>
+                        <option value="ok">Conferido (OK)</option>
+                    </select>
+                    <input type="text" id="busca-cruz-consignado" class="form-control" placeholder="Buscar colaborador ou CPF..." style="max-width: 240px;" aria-label="Buscar colaborador no cruzamento de consignado">
+                </div>
+            </div>
+            <div id="kpis-cruz-consignado" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin-bottom: 16px;"></div>
+            <div class="table-responsive">
+                <table class="data-table" id="tabela-cruz-consignado">
+                    <thead>
+                        <tr>
+                            <th>Colaborador</th>
+                            <th>CPF</th>
+                            <th>Matrícula Folha</th>
+                            <th style="text-align: right;">Folha (R$)</th>
+                            <th style="text-align: right;">Guia FGTS Digital (R$)</th>
+                            <th style="text-align: right;">Diferença (R$)</th>
+                            <th>Status</th>
+                        </tr>
+                    </thead>
+                    <tbody id="tabela-cruz-consignado-body"></tbody>
+                    <tfoot id="tabela-cruz-consignado-foot"></tfoot>
+                </table>
+            </div>
+        </section>
+
+        <!-- Cruzamento 2: FGTS (RE do FGTS x FGTS Digital FGTS) -->
+        <section id="cruzamento-fgts-section" class="module-card" style="display: none; text-align: left;">
+            <h3 style="margin-bottom: 4px;">Cruzamento FGTS: RE do FGTS × FGTS Digital</h3>
+            <p class="subtitle" style="margin-bottom: 14px;">Separa desligados, identifica colaboradores ativos ausentes na guia e concilia centavos de arredondamento por estabelecimento</p>
+            <div id="kpis-cruz-fgts" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin-bottom: 16px;"></div>
+
+            <div id="bloco-faltantes-fgts" style="display: none; margin-bottom: 18px;">
+                <h4 style="margin-bottom: 8px; color: var(--cor-text-danger, #b91c1c);">Colaboradores Ativos no RE do FGTS Ausentes no FGTS Digital</h4>
+                <div class="table-responsive">
+                    <table class="data-table" id="tabela-faltantes-fgts">
+                        <thead>
+                            <tr>
+                                <th>Filial</th>
+                                <th>Estabelecimento (CNPJ)</th>
+                                <th>Colaborador</th>
+                                <th>CPF</th>
+                                <th style="text-align: right;">Base Cálculo (R$)</th>
+                                <th style="text-align: right;">FGTS (R$)</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tabela-faltantes-fgts-body"></tbody>
+                        <tfoot id="tabela-faltantes-fgts-foot"></tfoot>
+                    </table>
+                </div>
+            </div>
+
+            <details open>
+                <summary style="cursor: pointer; font-weight: 600; color: var(--cor-texto-principal, #1e293b); margin-bottom: 10px;">
+                    Conciliação por Filial / Estabelecimento (Base e Arredondamento) ▾
+                </summary>
+                <div class="table-responsive">
+                    <table class="data-table" id="tabela-conciliacao-estab">
+                        <thead>
+                            <tr>
+                                <th>Filial</th>
+                                <th>CNPJ Estabelecimento</th>
+                                <th style="text-align: right;">Ativos RE</th>
+                                <th style="text-align: right;">Deslig.</th>
+                                <th style="text-align: right;">Faltantes</th>
+                                <th style="text-align: right;">Base Conciliada (R$)</th>
+                                <th style="text-align: right;">FGTS RE Ajustado (R$)</th>
+                                <th style="text-align: right;">FGTS Digital (R$)</th>
+                                <th style="text-align: right;">Dif. Arredond. (R$)</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tabela-conciliacao-estab-body"></tbody>
+                        <tfoot id="tabela-conciliacao-estab-foot"></tfoot>
+                    </table>
+                </div>
+            </details>
+        </section>
+
+        <!-- Bloco RE do FGTS (Desligados + Resumo) -->
+        <section id="re-fgts-section" class="module-card" style="display: none; text-align: left;">
+            <h3 style="margin-bottom: 4px;">RE do FGTS — Conferência e Desligados</h3>
+            <p class="subtitle" style="margin-bottom: 14px;">Separação automática dos trabalhadores com data de desligamento (<code>Dt. Deslig.</code>) e cálculo do FGTS total sem eles</p>
+            <div id="kpis-re-fgts" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; margin-bottom: 16px;"></div>
+
+            <h4 style="margin-bottom: 8px;">Trabalhadores Desligados Identificados no RE</h4>
+            <div class="table-responsive" style="margin-bottom: 14px;">
+                <table class="data-table" id="tabela-desligados-re">
+                    <thead>
+                        <tr>
+                            <th>Filial</th>
+                            <th>Colaborador</th>
+                            <th>CPF</th>
+                            <th>Dt. Deslig.</th>
+                            <th style="text-align: right;">Base Total (R$)</th>
+                            <th style="text-align: right;">FGTS Mensal (R$)</th>
+                            <th style="text-align: right;">FGTS 13º (R$)</th>
+                            <th style="text-align: right;">Total FGTS (R$)</th>
+                        </tr>
+                    </thead>
+                    <tbody id="tabela-desligados-re-body"></tbody>
+                    <tfoot id="tabela-desligados-re-foot"></tfoot>
+                </table>
+            </div>
+        </section>
+
+        <!-- Bloco FGTS Digital - Consignado -->
+        <section id="fgts-consignado-section" class="module-card" style="display: none; text-align: left;">
+            <div style="display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; margin-bottom: 12px;">
+                <div>
+                    <h3 style="margin-bottom: 4px;">FGTS Digital — Detalhe do Consignado na Guia</h3>
+                    <p class="subtitle" style="margin: 0;">Contratos consolidados por trabalhador no arquivo do FGTS Digital</p>
+                </div>
+                <input type="text" id="busca-fgts-consignado" class="form-control" placeholder="Buscar colaborador ou CPF..." style="max-width: 250px;" aria-label="Buscar colaborador no consignado do FGTS Digital">
+            </div>
+            <div id="kpis-fgts-consignado" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin-bottom: 16px;"></div>
+            <details>
+                <summary style="cursor: pointer; font-weight: 600; color: var(--cor-destaque, #2563eb); margin-bottom: 10px;">
+                    Ver relação de trabalhadores do Consignado no FGTS Digital ▾
+                </summary>
+                <div class="table-responsive">
+                    <table class="data-table" id="tabela-fgts-consignado">
+                        <thead>
+                            <tr>
+                                <th>Colaborador</th>
+                                <th>CPF</th>
+                                <th>Matrícula eSocial</th>
+                                <th style="text-align: right;">Contratos</th>
+                                <th style="text-align: right;">Valor na Guia (R$)</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tabela-fgts-consignado-body"></tbody>
+                        <tfoot id="tabela-fgts-consignado-foot"></tfoot>
+                    </table>
+                </div>
+            </details>
+        </section>
+
+        <!-- Bloco FGTS Digital - FGTS -->
+        <section id="fgts-digital-section" class="module-card" style="display: none; text-align: left;">
+            <h3 style="margin-bottom: 4px;">FGTS Digital — Detalhe do FGTS na Guia</h3>
+            <p class="subtitle" style="margin-bottom: 14px;">Resumo por estabelecimento e totais da guia emitida</p>
+            <div id="kpis-fgts-digital" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin-bottom: 16px;"></div>
+            <details>
+                <summary style="cursor: pointer; font-weight: 600; color: var(--cor-destaque, #2563eb); margin-bottom: 10px;">
+                    Ver estabelecimentos no FGTS Digital ▾
+                </summary>
+                <div class="table-responsive">
+                    <table class="data-table" id="tabela-fgts-digital-estab">
+                        <thead>
+                            <tr>
+                                <th>Estabelecimento (CNPJ)</th>
+                                <th style="text-align: right;">Trabalhadores</th>
+                                <th style="text-align: right;">Base Remuneração (R$)</th>
+                                <th style="text-align: right;">FGTS na Guia (R$)</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tabela-fgts-digital-estab-body"></tbody>
+                        <tfoot id="tabela-fgts-digital-estab-foot"></tfoot>
+                    </table>
+                </div>
+            </details>
+        </section>
+
+        <!-- Blocos da Folha Analítica (mantidos) -->
         <section id="kpis-consignado-section" class="module-card" style="display: none; text-align: left;">
-            <h3 style="margin-bottom: 4px;">Resumo Consolidado do eConsignado</h3>
+            <h3 style="margin-bottom: 4px;">Folha Analítica — Resumo Consolidado do eConsignado</h3>
             <p class="subtitle" style="margin-bottom: 14px;">Conferência automática entre a soma dos colaboradores e o quadro Total Empresa do PDF</p>
             <div id="kpis-consignado-grid" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px;"></div>
         </section>
@@ -88,10 +302,10 @@
             <details id="detalhes-rubricas" open>
                 <summary style="cursor: pointer; list-style: none; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;">
                     <div>
-                        <h3 style="margin-bottom: 2px;">Resumo por Rubrica (Conferência × Total Empresa)</h3>
+                        <h3 style="margin-bottom: 2px;">Folha Analítica — Resumo por Rubrica (× Total Empresa)</h3>
                         <p class="subtitle" id="rubricas-resumo-meta" style="margin: 0;"></p>
                     </div>
-                    <span style="font-size: 0.85rem; color: var(--cor-texto-link, #2563eb); font-weight: 600;">Clique para expandir / recolher ▾</span>
+                    <span style="font-size: 0.85rem; color: var(--cor-destaque, #2563eb); font-weight: 600;">Clique para expandir / recolher ▾</span>
                 </summary>
 
                 <div class="table-responsive" style="margin-top: 14px;">
@@ -117,7 +331,7 @@
         <section id="colaboradores-consignado-section" class="module-card" style="display: none; text-align: left;">
             <div style="display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; margin-bottom: 14px;">
                 <div>
-                    <h3 style="margin-bottom: 4px;">Detalhamento por Colaborador</h3>
+                    <h3 style="margin-bottom: 4px;">Folha Analítica — Detalhamento por Colaborador</h3>
                     <p class="subtitle" style="margin: 0;">Colaboradores com desconto de eConsignado identificado na folha</p>
                 </div>
                 <div style="display: flex; flex-wrap: wrap; gap: 10px; align-items: center;">
@@ -149,9 +363,10 @@
 
     <div id="toast-container"></div>
 
-    <script src="../../js/totvs/analise-consignado-parser.js?v=1.0.35"></script>
-    <script src="../../js/totvs/analise-consignado-export.js?v=1.0.35"></script>
-    <script src="../../js/totvs/analise-consignado.js?v=1.0.35"></script>
+    <script src="../../js/totvs/analise-consignado-parser.js?v=1.0.36"></script>
+    <script src="../../js/totvs/analise-fgts-parser.js?v=1.0.36"></script>
+    <script src="../../js/totvs/analise-consignado-export.js?v=1.0.36"></script>
+    <script src="../../js/totvs/analise-consignado.js?v=1.0.36"></script>
 </body>
 
 </html>

@@ -1,7 +1,7 @@
 // js/totvs/analise-consignado-export.js
 /**
  * Módulo de exportação (Excel .xlsx e PDF limpo via pdfMake)
- * para Análise de Consignado de Folha (TOTVS / Protheus).
+ * para Análise de Consignado de Folha + Cruzamento FGTS Digital e RE do FGTS.
  */
 (function (root) {
     'use strict';
@@ -54,90 +54,154 @@
         }
     }
 
-    function exportarExcelConsignado(resultado) {
+    function normalizarEstado(entrada) {
+        if (!entrada) return { folha: null, fgtsConsignado: null, fgtsDigital: null, reFgts: null, cruzamentos: {} };
+        if (entrada.colaboradores && !entrada.folha) {
+            return { folha: entrada, fgtsConsignado: null, fgtsDigital: null, reFgts: null, cruzamentos: {} };
+        }
+        return {
+            folha: entrada.folha || null,
+            fgtsConsignado: entrada.fgtsConsignado || null,
+            fgtsDigital: entrada.fgtsDigital || null,
+            reFgts: entrada.reFgts || null,
+            cruzamentos: entrada.cruzamentos || {}
+        };
+    }
+
+    function exportarExcelConsignado(entrada) {
         if (typeof XLSX === 'undefined') {
             throw new Error('Biblioteca SheetJS (XLSX) ainda não carregada.');
         }
 
+        const estado = normalizarEstado(entrada);
         const wb = XLSX.utils.book_new();
-        const meta = resultado.meta || {};
-        const conf = resultado.conferenciaTotalEmpresa || {};
+        const cruz = estado.cruzamentos || {};
 
-        // Aba 1: Resumo e Conferência
-        const resumoAoA = [
-            ['ANÁLISE DE CONSIGNADO DE FOLHA (TOTVS / PROTHEUS)'],
-            ['Filial', meta.filial || '-', 'Emissão', meta.dataEmissao || '-'],
-            ['Colaboradores analisados', meta.totalColaboradoresAnalisados || 0, 'Com consignado', resultado.colaboradores.length],
-            [],
-            ['CONFERÊNCIA GERAL', 'Valor (R$)'],
-            ['Soma dos Colaboradores (eConsignado)', resultado.totalGeral],
-            ['Total Empresa PDF (Descontos)', conf.encontrado ? conf.totalEmpresaPdf : 'Não encontrado'],
-            ['Diferença', conf.encontrado ? conf.diferenca : '-'],
-            [],
-            ['RESUMO POR RUBRICA'],
-            ['Código', 'Descrição', 'Colaboradores', 'Soma Colaboradores (R$)', 'Total Empresa PDF (R$)', 'Diferença (R$)'],
-            ...resultado.resumoRubricas.map((r) => [
-                r.codigo,
-                r.descricao,
-                r.quantidadeColaboradores,
-                r.totalCalculado,
-                r.totalEmpresaPdf != null ? r.totalEmpresaPdf : '-',
-                r.diferenca != null ? r.diferenca : '-'
-            ]),
-            [
-                'TOTAL',
-                '',
-                resultado.colaboradores.length,
-                resultado.totalGeral,
-                conf.encontrado ? conf.totalEmpresaPdf : '-',
-                conf.encontrado ? conf.diferenca : '-'
-            ]
-        ];
-        const wsResumo = XLSX.utils.aoa_to_sheet(resumoAoA);
-        aplicarFormatacaoPlanilha(wsResumo, resumoAoA, [3, 4, 5], { ignorarLinhasUnicas: true });
-        XLSX.utils.book_append_sheet(wb, wsResumo, 'Resumo e Conferencia');
+        if (cruz.consignadoFolhaVsGuia) {
+            const cc = cruz.consignadoFolhaVsGuia;
+            const aoa = [
+                ['CRUZAMENTO CONSIGNADO: FOLHA ANALÍTICA x FGTS DIGITAL'],
+                ['Total Folha (R$)', cc.totalFolha, 'Total Guia FGTS Digital (R$)', cc.totalGuia, 'Diferença (R$)', cc.diferencaTotal],
+                [],
+                ['Colaborador', 'CPF', 'Matrícula Folha', 'Folha (R$)', 'Guia FGTS Digital (R$)', 'Diferença (R$)', 'Status'],
+                ...cc.comparacoes.map((item) => [
+                    item.nome,
+                    item.cpf || '-',
+                    item.matriculaFolha || '-',
+                    item.folha,
+                    item.guia,
+                    item.diferenca,
+                    item.status
+                ])
+            ];
+            const ws = XLSX.utils.aoa_to_sheet(aoa);
+            aplicarFormatacaoPlanilha(ws, aoa, [3, 4, 5], { ignorarLinhasUnicas: true });
+            XLSX.utils.book_append_sheet(wb, ws, 'Cruzamento Consignado');
+        }
 
-        // Aba 2: Por Colaborador
-        const colabAoA = [
-            ['Filial', 'Matrícula', 'Nome', 'Centro de Custo', 'Rubricas Descontadas', 'Total Consignado (R$)'],
-            ...resultado.colaboradores.map((c) => [
-                c.filial,
-                c.matricula,
-                c.nome,
-                c.centroCustoCodigo ? `${c.centroCustoCodigo} - ${c.centroCustoDescricao}` : '',
-                c.descontos.map((d) => `${d.codigo} ${d.descricao}: R$ ${formatarMoeda(d.valor)}`).join(' | '),
-                c.total
-            ]),
-            ['', '', '', '', 'TOTAL GERAL', resultado.totalGeral]
-        ];
-        const wsColab = XLSX.utils.aoa_to_sheet(colabAoA);
-        aplicarFormatacaoPlanilha(wsColab, colabAoA, [5]);
-        XLSX.utils.book_append_sheet(wb, wsColab, 'Por Colaborador');
+        if (cruz.reVsFgtsDigital) {
+            const rf = cruz.reVsFgtsDigital;
+            const aoa = [
+                ['CRUZAMENTO FGTS: RE DO FGTS x FGTS DIGITAL'],
+                ['RE Total FGTS', rf.reTotalFgts, 'Desligados RE', rf.desligadosFgts, 'RE sem Desligados', rf.reSemDesligadosFgts],
+                ['FGTS Digital (Guia)', rf.fgtsDigitalFgts, 'Faltantes na Guia', rf.faltantesFgts, 'Dif. Arredondamento', rf.difArredondamento],
+                [],
+                ['FALTANTES NO FGTS DIGITAL'],
+                ['Filial', 'CNPJ', 'Colaborador', 'CPF', 'Base (R$)', 'FGTS (R$)'],
+                ...rf.faltantesNoFgtsDigital.map((f) => [f.filial, f.cnpj, f.nome, f.cpf, f.base, f.fgts]),
+                [],
+                ['CONCILIAÇÃO POR ESTABELECIMENTO'],
+                ['Filial', 'CNPJ', 'Ativos RE', 'Desligados', 'Faltantes', 'Base Conciliada (R$)', 'FGTS RE Ajustado (R$)', 'FGTS Digital (R$)', 'Dif. Arredondamento (R$)'],
+                ...rf.porEstabelecimento.map((e) => [
+                    e.filial, e.cnpj, e.qtdAtivosRe, e.qtdDesligadosRe, e.qtdFaltantes,
+                    e.baseReAjustada, e.fgtsReAjustado, e.fgtsDigital, e.difArredondamento
+                ])
+            ];
+            const ws = XLSX.utils.aoa_to_sheet(aoa);
+            aplicarFormatacaoPlanilha(ws, aoa, [4, 5, 6, 7, 8], { ignorarLinhasUnicas: true });
+            XLSX.utils.book_append_sheet(wb, ws, 'Cruzamento FGTS');
+        }
 
-        // Aba 3: Lançamentos Detalhados
-        const lancAoA = [
-            ['Filial', 'Matrícula', 'Nome', 'Centro de Custo', 'Código Rubrica', 'Descrição Rubrica', 'Valor (R$)']
-        ];
-        for (const c of resultado.colaboradores) {
-            for (const d of c.descontos) {
-                lancAoA.push([
+        if (estado.reFgts) {
+            const re = estado.reFgts;
+            const aoa = [
+                ['RE DO FGTS — DESLIGADOS E RESUMO'],
+                ['Total Geral FGTS', re.totalFgts, 'FGTS Desligados', re.desligadosFgts, 'Total sem Desligados', re.semDesligadosFgts],
+                [],
+                ['TRABALHADORES DESLIGADOS'],
+                ['Filial', 'Colaborador', 'CPF', 'Dt. Deslig.', 'Base Total (R$)', 'FGTS Mensal (R$)', 'FGTS 13º (R$)', 'Total FGTS (R$)'],
+                ...re.desligados.map((d) => [
+                    d.filial, d.nome, d.cpf, d.dtDeslig, d.totalBase,
+                    d.fgtsMensalCentavos / 100, d.fgts13Centavos / 100, d.totalFgts
+                ])
+            ];
+            const ws = XLSX.utils.aoa_to_sheet(aoa);
+            aplicarFormatacaoPlanilha(ws, aoa, [4, 5, 6, 7], { ignorarLinhasUnicas: true });
+            XLSX.utils.book_append_sheet(wb, ws, 'RE FGTS Desligados');
+        }
+
+        if (estado.folha) {
+            const resultado = estado.folha;
+            const meta = resultado.meta || {};
+            const conf = resultado.conferenciaTotalEmpresa || {};
+
+            const resumoAoA = [
+                ['ANÁLISE DE CONSIGNADO DE FOLHA (TOTVS / PROTHEUS)'],
+                ['Filial', meta.filial || '-', 'Emissão', meta.dataEmissao || '-'],
+                ['Colaboradores analisados', meta.totalColaboradoresAnalisados || 0, 'Com consignado', resultado.colaboradores.length],
+                [],
+                ['CONFERÊNCIA GERAL', 'Valor (R$)'],
+                ['Soma dos Colaboradores (eConsignado)', resultado.totalGeral],
+                ['Total Empresa PDF (Descontos)', conf.encontrado ? conf.totalEmpresaPdf : 'Não encontrado'],
+                ['Diferença', conf.encontrado ? conf.diferenca : '-'],
+                [],
+                ['RESUMO POR RUBRICA'],
+                ['Código', 'Descrição', 'Colaboradores', 'Soma Colaboradores (R$)', 'Total Empresa PDF (R$)', 'Diferença (R$)'],
+                ...resultado.resumoRubricas.map((r) => [
+                    r.codigo, r.descricao, r.quantidadeColaboradores, r.totalCalculado,
+                    r.totalEmpresaPdf != null ? r.totalEmpresaPdf : '-',
+                    r.diferenca != null ? r.diferenca : '-'
+                ])
+            ];
+            const wsResumo = XLSX.utils.aoa_to_sheet(resumoAoA);
+            aplicarFormatacaoPlanilha(wsResumo, resumoAoA, [3, 4, 5], { ignorarLinhasUnicas: true });
+            XLSX.utils.book_append_sheet(wb, wsResumo, 'Folha Resumo');
+
+            const colabAoA = [
+                ['Filial', 'Matrícula', 'Nome', 'Centro de Custo', 'Rubricas Descontadas', 'Total Consignado (R$)'],
+                ...resultado.colaboradores.map((c) => [
                     c.filial,
                     c.matricula,
                     c.nome,
                     c.centroCustoCodigo ? `${c.centroCustoCodigo} - ${c.centroCustoDescricao}` : '',
-                    d.codigo,
-                    d.descricao,
-                    d.valor
-                ]);
-            }
+                    c.descontos.map((d) => `${d.codigo} ${d.descricao}: R$ ${formatarMoeda(d.valor)}`).join(' | '),
+                    c.total
+                ]),
+                ['', '', '', '', 'TOTAL GERAL', resultado.totalGeral]
+            ];
+            const wsColab = XLSX.utils.aoa_to_sheet(colabAoA);
+            aplicarFormatacaoPlanilha(wsColab, colabAoA, [5]);
+            XLSX.utils.book_append_sheet(wb, wsColab, 'Folha Colaboradores');
         }
-        lancAoA.push(['', '', '', '', '', 'TOTAL GERAL', resultado.totalGeral]);
-        const wsLanc = XLSX.utils.aoa_to_sheet(lancAoA);
-        aplicarFormatacaoPlanilha(wsLanc, lancAoA, [6]);
-        XLSX.utils.book_append_sheet(wb, wsLanc, 'Lancamentos Detalhados');
 
-        const sufixo = meta.dataEmissao ? meta.dataEmissao.replace(/\//g, '-') : 'folha';
-        XLSX.writeFile(wb, `analise-consignado-${sufixo}.xlsx`);
+        if (estado.fgtsConsignado) {
+            const fc = estado.fgtsConsignado;
+            const aoa = [
+                ['FGTS DIGITAL — CONSIGNADO'],
+                ['Colaborador', 'CPF', 'Matrícula eSocial', 'Contratos', 'Valor Consignado (R$)'],
+                ...fc.trabalhadores.map((t) => [t.nome, t.cpf, t.matricula, t.qtdContratos, t.total]),
+                ['', '', '', 'TOTAL', fc.total]
+            ];
+            const ws = XLSX.utils.aoa_to_sheet(aoa);
+            aplicarFormatacaoPlanilha(ws, aoa, [4]);
+            XLSX.utils.book_append_sheet(wb, ws, 'FGTS Digital Consignado');
+        }
+
+        if (wb.SheetNames.length === 0) {
+            throw new Error('Nenhum relatório carregado para exportar.');
+        }
+
+        XLSX.writeFile(wb, 'analise-consignado-fgts.xlsx');
     }
 
     function criarLinhaDivisoria() {
@@ -147,77 +211,103 @@
         };
     }
 
-    function exportarPdfConsignado(resultado) {
+    function exportarPdfConsignado(entrada) {
         const pdfMakeObj = root.pdfMake || (typeof pdfMake !== 'undefined' ? pdfMake : null);
         if (!pdfMakeObj || typeof pdfMakeObj.createPdf !== 'function') {
             throw new Error('Biblioteca pdfMake ainda não carregada. Tente novamente em instantes.');
         }
 
-        const meta = resultado.meta || {};
-        const conf = resultado.conferenciaTotalEmpresa || {};
-
+        const estado = normalizarEstado(entrada);
+        const cruz = estado.cruzamentos || {};
         const content = [
-            { text: 'Análise de Consignado de Folha (TOTVS / Protheus)', style: 'titulo' },
-            {
-                text: `Filial: ${meta.filial || '-'}   |   Emissão: ${meta.dataEmissao || '-'}   |   Colaboradores analisados: ${meta.totalColaboradoresAnalisados || 0}   |   Com consignado: ${resultado.colaboradores.length}`,
-                style: 'subtitulo'
-            },
-            criarLinhaDivisoria(),
+            { text: 'Análise de Consignado de Folha & Cruzamento FGTS', style: 'titulo' },
+            { text: 'Relatório consolidado gerado pelo Ferramentas DP', style: 'subtitulo' },
+            criarLinhaDivisoria()
+        ];
 
-            { text: '1. Resumo Consolidado', style: 'secao' },
-            {
+        if (cruz.consignadoFolhaVsGuia) {
+            const cc = cruz.consignadoFolhaVsGuia;
+            content.push({ text: 'Cruzamento Consignado (Folha Analítica × FGTS Digital)', style: 'secao' });
+            content.push({
+                table: {
+                    headerRows: 1,
+                    widths: ['*', 'auto', 'auto', 'auto', 'auto'],
+                    body: [
+                        [
+                            { text: 'Colaborador', style: 'th' },
+                            { text: 'Folha (R$)', style: 'thRight' },
+                            { text: 'Guia (R$)', style: 'thRight' },
+                            { text: 'Dif. (R$)', style: 'thRight' },
+                            { text: 'Status', style: 'th' }
+                        ],
+                        ...cc.comparacoes.map((c) => [
+                            c.nome,
+                            { text: formatarMoeda(c.folha), alignment: 'right' },
+                            { text: formatarMoeda(c.guia), alignment: 'right' },
+                            { text: formatarMoeda(c.diferenca), alignment: 'right' },
+                            c.status
+                        ])
+                    ]
+                },
+                layout: 'lightHorizontalLines',
+                margin: [0, 0, 0, 14]
+            });
+        }
+
+        if (cruz.reVsFgtsDigital) {
+            const rf = cruz.reVsFgtsDigital;
+            content.push({ text: 'Cruzamento FGTS (RE do FGTS × FGTS Digital)', style: 'secao' });
+            content.push({
                 table: {
                     headerRows: 1,
                     widths: ['*', 'auto'],
                     body: [
                         [{ text: 'Indicador', style: 'th' }, { text: 'Valor (R$)', style: 'thRight' }],
-                        ['Soma dos Colaboradores (eConsignado)', { text: formatarMoeda(resultado.totalGeral), alignment: 'right', bold: true }],
-                        ['Total Empresa PDF (Descontos)', { text: conf.encontrado ? formatarMoeda(conf.totalEmpresaPdf) : 'Não encontrado', alignment: 'right' }],
-                        ['Diferença (Colaboradores - Total Empresa)', { text: conf.encontrado ? formatarMoeda(conf.diferenca) : '-', alignment: 'right' }]
+                        ['RE Total Geral FGTS', { text: formatarMoeda(rf.reTotalFgts), alignment: 'right' }],
+                        [`(-) Desligados (${rf.desligadosQtd})`, { text: formatarMoeda(rf.desligadosFgts), alignment: 'right' }],
+                        ['(=) RE sem Desligados', { text: formatarMoeda(rf.reSemDesligadosFgts), alignment: 'right', bold: true }],
+                        ['FGTS Digital (Guia)', { text: formatarMoeda(rf.fgtsDigitalFgts), alignment: 'right', bold: true }],
+                        [`Faltantes no FGTS Digital (${rf.faltantesNoFgtsDigital.length})`, { text: formatarMoeda(rf.faltantesFgts), alignment: 'right' }],
+                        ['Diferença Residual (Arredondamento)', { text: formatarMoeda(rf.difArredondamento), alignment: 'right' }]
                     ]
                 },
                 layout: 'lightHorizontalLines',
                 margin: [0, 0, 0, 14]
-            },
+            });
+        }
 
-            { text: '2. Resumo por Rubrica', style: 'secao' },
-            {
+        if (estado.reFgts && estado.reFgts.desligados.length > 0) {
+            content.push({ text: 'RE do FGTS — Trabalhadores Desligados', style: 'secao' });
+            content.push({
                 table: {
                     headerRows: 1,
-                    widths: ['auto', '*', 'auto', 'auto', 'auto', 'auto'],
+                    widths: ['auto', '*', 'auto', 'auto', 'auto'],
                     body: [
                         [
-                            { text: 'Cód.', style: 'th' },
-                            { text: 'Descrição', style: 'th' },
-                            { text: 'Colab.', style: 'thRight' },
-                            { text: 'Soma Colab.', style: 'thRight' },
-                            { text: 'Total Emp.', style: 'thRight' },
-                            { text: 'Dif.', style: 'thRight' }
+                            { text: 'Filial', style: 'th' },
+                            { text: 'Colaborador', style: 'th' },
+                            { text: 'Dt. Deslig.', style: 'th' },
+                            { text: 'Base (R$)', style: 'thRight' },
+                            { text: 'FGTS (R$)', style: 'thRight' }
                         ],
-                        ...resultado.resumoRubricas.map((r) => [
-                            r.codigo,
-                            r.descricao,
-                            { text: String(r.quantidadeColaboradores), alignment: 'right' },
-                            { text: formatarMoeda(r.totalCalculado), alignment: 'right' },
-                            { text: r.totalEmpresaPdf != null ? formatarMoeda(r.totalEmpresaPdf) : '-', alignment: 'right' },
-                            { text: r.diferenca != null ? formatarMoeda(r.diferenca) : '-', alignment: 'right' }
-                        ]),
-                        [
-                            { text: 'TOTAL', bold: true },
-                            '',
-                            { text: String(resultado.colaboradores.length), alignment: 'right', bold: true },
-                            { text: formatarMoeda(resultado.totalGeral), alignment: 'right', bold: true },
-                            { text: conf.encontrado ? formatarMoeda(conf.totalEmpresaPdf) : '-', alignment: 'right', bold: true },
-                            { text: conf.encontrado ? formatarMoeda(conf.diferenca) : '-', alignment: 'right', bold: true }
-                        ]
+                        ...estado.reFgts.desligados.map((d) => [
+                            d.filial,
+                            d.nome,
+                            d.dtDeslig,
+                            { text: formatarMoeda(d.totalBase), alignment: 'right' },
+                            { text: formatarMoeda(d.totalFgts), alignment: 'right', bold: true }
+                        ])
                     ]
                 },
                 layout: 'lightHorizontalLines',
                 margin: [0, 0, 0, 14]
-            },
+            });
+        }
 
-            { text: '3. Detalhamento por Colaborador', style: 'secao' },
-            {
+        if (estado.folha) {
+            const resultado = estado.folha;
+            content.push({ text: 'Folha Analítica — Detalhamento por Colaborador', style: 'secao' });
+            content.push({
                 table: {
                     headerRows: 1,
                     widths: ['auto', '*', '*', 'auto'],
@@ -243,16 +333,17 @@
                     ]
                 },
                 layout: 'lightHorizontalLines'
-            }
-        ];
+            });
+        }
+
+        if (content.length <= 3) {
+            throw new Error('Nenhum relatório carregado para exportar.');
+        }
 
         const docDefinition = {
             pageSize: 'A4',
             pageMargins: [32, 32, 32, 32],
-            defaultStyle: {
-                fontSize: 9,
-                color: '#1e293b'
-            },
+            defaultStyle: { fontSize: 9, color: '#1e293b' },
             styles: {
                 titulo: { fontSize: 14, bold: true, color: '#0f172a', margin: [0, 0, 0, 4] },
                 subtitulo: { fontSize: 8.5, color: '#475569', margin: [0, 0, 0, 6] },
@@ -263,8 +354,7 @@
             content
         };
 
-        const sufixo = meta.dataEmissao ? meta.dataEmissao.replace(/\//g, '-') : 'folha';
-        pdfMakeObj.createPdf(docDefinition).download(`analise-consignado-${sufixo}.pdf`);
+        pdfMakeObj.createPdf(docDefinition).download('analise-consignado-fgts.pdf');
     }
 
     root.TotvsConsignadoExport = {

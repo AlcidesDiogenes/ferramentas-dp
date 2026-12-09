@@ -1,12 +1,21 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import '../js/totvs/analise-consignado-parser.js';
+import '../js/totvs/analise-fgts-parser.js';
 
 const {
     ehRubricaConsignadoDesconto,
     parseFolhaAnaliticaTexto,
     parseFolhaAnaliticaPaginas
 } = globalThis.TotvsConsignadoParser;
+
+const {
+    detectarTipoRelatorio,
+    parseFgtsDigitalConsignado,
+    parseFgtsDigitalFgts,
+    parseReFgts,
+    cruzarRelatoriosConsignadoFgts
+} = globalThis.TotvsFgtsParser;
 
 test('ehRubricaConsignadoDesconto aceita rubricas novas de consignado e exclui 876 PROV.ECONSIG e devoluções/bases', () => {
     assert.equal(ehRubricaConsignadoDesconto('ECONSIGNADO'), true);
@@ -108,4 +117,122 @@ Total Empresa
     assert.equal(res.totalEmpresaPdf, 520);
     assert.equal(res.conferenciaTotalEmpresa.status, 'divergente');
     assert.equal(res.conferenciaTotalEmpresa.diferenca, -20);
+});
+
+test('detectarTipoRelatorio identifica corretamente os 4 formatos de PDF', () => {
+    assert.equal(detectarTipoRelatorio('Folha Analitica GPER106\nPROVENTOS DESCONTOS\nTotais Funcionário'), 'folha_analitica');
+    assert.equal(detectarTipoRelatorio('Detalhe da Guia a Ser Emitida\nQtd. Trabalhadores Consignado: 10'), 'fgts_digital_consignado');
+    assert.equal(detectarTipoRelatorio('Detalhe da Guia a Ser Emitida\nQtd. Trabalhadores FGTS: 20'), 'fgts_digital_fgts');
+    assert.equal(detectarTipoRelatorio('Relatório Conferência de FGTS\nMatrícula eSocial CPF Categoria Dt. Deslig.'), 're_fgts');
+});
+
+test('parseFgtsDigitalConsignado agrupa contratos por trabalhador e soma total exato', () => {
+    const texto = `
+Detalhe da Guia a Ser Emitida
+Empregador: 00.000.000 Qtd. Trabalhadores Consignado: 2
+Vencimento da Guia: 18/12/2026
+Total da Guia (FGTS + Consignado): 1.500,00
+11/2026 18/12/2026 ANA SILVA FICTICIA 011100010120230816134052 111.111.111-11 2025001 341 1.1.00001 200,50
+11/2026 18/12/2026 ANA SILVA FICTICIA 011100010120230816134052 111.111.111-11 2025002 908 1.1.00001 100,25
+11/2026 18/12/2026 CARLA MENDES FICTICIA 011100010320230816134052 222.222.222-22 2025003 341 1.1.00002 300,00
+Total Consignado 600,75
+`;
+
+    const res = parseFgtsDigitalConsignado(texto);
+    assert.equal(res.meta.qtdTrabalhadoresCalculada, 2);
+    assert.equal(res.meta.qtdContratos, 3);
+    assert.equal(res.total, 600.75);
+    assert.equal(res.trabalhadores[0].total, 300.75);
+    assert.equal(res.trabalhadores[1].total, 300.00);
+});
+
+test('parseReFgts separa desligados e calcula FGTS total sem eles', () => {
+    const texto = `
+Relatório Conferência de FGTS
+Grupo de Empresa: EMPRESA FICTICIA Competência: 11/2026
+Filial CNPJ/CPF Endereço
+F4 00.000.000/0001-00 Rua Teste, 100
+Trabalhador Matrícula eSocial CPF Categoria Dt. Deslig. Alíquota
+MARIA ATIVA FICTICIA 01F400000120260101 111.111.111-11 101 8%
+11 - FGTS mensal R$ 2.000,00 R$ 160,00
+12 - FGTS 13° salário R$ 1.000,00 R$ 80,00
+TOTAL R$ 3.000,00 R$ 240,00
+JOAO DEMITIDO FICTICIO 01F400000220260101 222.222.222-22 101 23/11/2026 8%
+11 - FGTS mensal R$ 1.000,00 R$ 80,00
+12 - FGTS 13° salário R$ 500,00 R$ 40,00
+TOTAL R$ 1.500,00 R$ 120,00
+PEDRO FALTANTE FICTICIO 01F400000320260101 333.333.333-33 101 8%
+11 - FGTS mensal R$ 1.500,00 R$ 120,00
+TOTAL R$ 1.500,00 R$ 120,00
+Totalizador Geral
+TOTAL R$ 6.000,00 R$ 480,00
+`;
+
+    const re = parseReFgts(texto);
+    assert.equal(re.meta.qtdTotal, 3);
+    assert.equal(re.desligados.length, 1);
+    assert.equal(re.desligados[0].nome, 'JOAO DEMITIDO FICTICIO');
+    assert.equal(re.desligadosFgts, 120);
+    assert.equal(re.totalFgts, 480);
+    assert.equal(re.semDesligadosFgts, 360);
+});
+
+test('cruzarRelatoriosConsignadoFgts cruza RE x FGTS Digital, Folha x Guia Consignado e aceita execução parcial', () => {
+    const folha = parseFolhaAnaliticaTexto(`
+Filial 01 Nome ANA SILVA FICTICIA Matricula 000101
+868 ECONSIGNADO 0,00 300,75
+Totais Funcionário
+Filial 01 Nome CARLA MENDES FICTICIA Matricula 000103
+868 ECONSIGNADO 0,00 280,00
+Totais Funcionário
+`);
+
+    const fgtsConsignado = parseFgtsDigitalConsignado(`
+Detalhe da Guia a Ser Emitida
+Qtd. Trabalhadores Consignado: 2
+11/2026 18/12/2026 ANA SILVA FICTICIA 011100010120230816134052 111.111.111-11 2025001 341 1.1.00001 300,75
+11/2026 18/12/2026 CARLA MENDES FICTICIA 011100010320230816134052 222.222.222-22 2025003 341 1.1.00002 300,00
+Total Consignado 600,75
+`);
+
+    const reFgts = parseReFgts(`
+Filial CNPJ/CPF Endereço
+F4 00.000.000/0001-00 Rua Teste, 100
+MARIA ATIVA FICTICIA 01F400000120260101 111.111.111-11 101 8%
+11 - FGTS mensal R$ 2.000,00 R$ 160,00
+TOTAL R$ 2.000,00 R$ 160,00
+JOAO DEMITIDO FICTICIO 01F400000220260101 222.222.222-22 101 23/11/2026 8%
+11 - FGTS mensal R$ 1.000,00 R$ 80,00
+TOTAL R$ 1.000,00 R$ 80,00
+PEDRO FALTANTE FICTICIO 01F400000320260101 333.333.333-33 101 8%
+11 - FGTS mensal R$ 1.500,00 R$ 120,00
+TOTAL R$ 1.500,00 R$ 120,00
+`);
+
+    const fgtsDigital = parseFgtsDigitalFgts(`
+Detalhe da Guia a Ser Emitida
+Qtd. Trabalhadores FGTS: 1
+Total da Guia (FGTS + Consignado): 760,75
+Estabelecimento: 00.000.000/0001-00
+11/2026 MARIA ATIVA FICTICIA 01F400000120260101 111.111.111-11 101 18/12/2026 Mensal 2.000,00 159,95 0,00 0,00 0,00 159,95
+Total do Estabelecimento 00.000.000/0001-00 2.000,00 159,95 0,00 0,00 0,00 159,95
+Total FGTS 2.000,00 159,95 0,00 0,00 0,00 159,95
+`);
+
+    // Execução parcial (apenas 1 relatório por vez)
+    const parcial = cruzarRelatoriosConsignadoFgts({ reFgts });
+    assert.equal(parcial.consignadoFolhaVsGuia, null);
+    assert.equal(parcial.reVsFgtsDigital, null);
+
+    // Execução completa
+    const cruz = cruzarRelatoriosConsignadoFgts({ folha, fgtsConsignado, fgtsDigital, reFgts });
+    assert.equal(cruz.consignadoFolhaVsGuia.qtdOk, 1);
+    assert.equal(cruz.consignadoFolhaVsGuia.qtdDivergentes, 1);
+    assert.equal(cruz.consignadoFolhaVsGuia.diferencaTotal, -20);
+
+    assert.equal(cruz.reVsFgtsDigital.desligadosQtd, 1);
+    assert.equal(cruz.reVsFgtsDigital.faltantesNoFgtsDigital.length, 1);
+    assert.equal(cruz.reVsFgtsDigital.faltantesNoFgtsDigital[0].nome, 'PEDRO FALTANTE FICTICIO');
+    assert.equal(cruz.reVsFgtsDigital.faltantesFgts, 120);
+    assert.equal(cruz.reVsFgtsDigital.difArredondamento, 0.05);
 });
