@@ -385,11 +385,25 @@
             });
         }
 
+        const escolherNomeEmpregador = (...candidatos) => {
+            for (const c of candidatos) {
+                const s = String(c || '').trim();
+                if (!s) continue;
+                if (/^\d{2}\/\d{2}\/\d{4}$/.test(s) || /^[0-9.,/:-\s]+$/.test(s)) continue;
+                return s;
+            }
+            return '';
+        };
+
         return {
             meta: {
                 numeroGuia: numerosDistintos[0] || '',
                 empregador: gfd?.meta?.empregador || fgtsDigital?.meta?.empregador || fgtsConsignado?.meta?.empregador || '',
-                nomeEmpregador: gfd?.meta?.nomeEmpregador || fgtsDigital?.meta?.nomeEmpregador || fgtsConsignado?.meta?.nomeEmpregador || '',
+                nomeEmpregador: escolherNomeEmpregador(
+                    fgtsDigital?.meta?.nomeEmpregador,
+                    fgtsConsignado?.meta?.nomeEmpregador,
+                    gfd?.meta?.nomeEmpregador
+                ),
                 competencia: gfd?.meta?.competencia || fgtsDigital?.meta?.competencia || fgtsConsignado?.meta?.competencia || '',
                 vencimento: gfd?.meta?.vencimento || fgtsDigital?.meta?.vencimento || fgtsConsignado?.meta?.vencimento || '',
                 tag: gfd?.meta?.tag || '',

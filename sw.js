@@ -1,7 +1,7 @@
 // sw.js - Service Worker para Ferramentas DP (PWA Offline)
 // Versão incrementada: Rateio do FGTS Digital por CNPJ (TOTVS / Protheus).
-const CACHE_NAME = 'ferramentas-dp-v1.0.47';
-const DYNAMIC_CACHE = 'ferramentas-dp-dynamic-v1.0.47';
+const CACHE_NAME = 'ferramentas-dp-v1.0.48';
+const DYNAMIC_CACHE = 'ferramentas-dp-dynamic-v1.0.48';
 
 const PRECACHE_ASSETS = [
   '/',

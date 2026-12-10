@@ -220,6 +220,25 @@ test('TotvsRateioFgtsExport constrói dados de Excel e definição de PDF limpo 
     assert.ok(Array.isArray(doc.content) && doc.content.length > 5);
 });
 
+test('parseGfdGuiaFgts não confunde data de vencimento com nome do empregador quando PDF junta cabeçalhos', () => {
+    const gfdComDataPerto = `
+GFD - Guia do FGTS Digital
+CPF/CNPJ do Empregador Nome/Razão Social do Empregador Pagar este documento até
+18/12/2026
+00.000.000 EMPRESA MODELO FICTICIA LTDA às 21:59:59 (Brasília)
+Identificador
+0126120999999999-1
+Valor a recolher
+1.660,00
+Total FGTS: 1.010,00 0,00 0,00 0,00 1.010,00
+Total Consignado: 650,00 0,00 650,00
+`;
+    const gfd = parseGfdGuiaFgts(gfdComDataPerto);
+    assert.equal(gfd.meta.empregador, '00.000.000');
+    assert.equal(gfd.meta.vencimento, '18/12/2026');
+    assert.equal(gfd.meta.nomeEmpregador, 'EMPRESA MODELO FICTICIA LTDA');
+});
+
 test('exportarPdfRateio executa sem ReferenceError e aciona download do pdfMake', async () => {
     const gfd = parseGfdGuiaFgts(TEXTO_GFD_EXEMPLO);
     const fgtsDigital = parseFgtsDigitalFgts(TEXTO_DETALHE_FGTS_EXEMPLO);

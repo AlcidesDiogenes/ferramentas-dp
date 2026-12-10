@@ -1394,12 +1394,32 @@
             }
 
             if (!meta.nomeEmpregador && /Nome\/Raz[aã]o\s+Social\s+do\s+Empregador/i.test(linha)) {
+                const ehNomeValido = (txt) => {
+                    const limpo = String(txt || '').replace(/^[0-9./-]+\s+/, '').trim();
+                    if (!limpo || limpo.length < 3) return '';
+                    if (/^\d{2}\/\d{2}\/\d{4}$/.test(limpo)) return '';
+                    if (/^[0-9.,/:-\s]+$/.test(limpo)) return '';
+                    if (/^(N[uú]m\.|Identificador|Tag|Pagar|Valor|[àa]s\s+\d{2}:\d{2})/i.test(limpo)) return '';
+                    return limpo;
+                };
+
                 const mMesma = linha.match(/Nome\/Raz[aã]o\s+Social\s+do\s+Empregador\s+(.+?)(?:\s+Pagar|\s+Identificador|$)/i);
-                if (mMesma) {
-                    meta.nomeEmpregador = mMesma[1].trim();
-                } else if (prox && !/^(N[uú]m\.|Identificador|Tag|Pagar|Valor)/i.test(prox)) {
-                    // Se o CNPJ veio na mesma linha, remove o CNPJ do início
-                    meta.nomeEmpregador = prox.replace(/^[0-9./-]+\s+/, '').trim();
+                const candidatoMesma = mMesma ? ehNomeValido(mMesma[1]) : '';
+                if (candidatoMesma) {
+                    meta.nomeEmpregador = candidatoMesma;
+                } else {
+                    for (let j = i + 1; j <= Math.min(i + 4, linhas.length - 1); j++) {
+                        const cand = linhas[j]
+                            .replace(/^\s*[0-9]{2}\.[0-9]{3}\.[0-9]{3}(?:\/[0-9]{4}-[0-9]{2})?\s+/, '')
+                            .replace(/\s+[àa]s\s+\d{2}:\d{2}:\d{2}.*$/i, '')
+                            .replace(/\s+\d{2}\/\d{2}\/\d{4}\s*$/, '')
+                            .trim();
+                        const valido = ehNomeValido(cand);
+                        if (valido) {
+                            meta.nomeEmpregador = valido;
+                            break;
+                        }
+                    }
                 }
             }
 
