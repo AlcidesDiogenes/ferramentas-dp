@@ -1,0 +1,387 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Conferência de Folha TOTVS - Ferramentas DP</title>
+
+    <link rel="stylesheet" href="../../css/style.css">
+
+    <script>if(localStorage.getItem("menuRetraido") === "true") document.documentElement.classList.add("menu-fechado");</script>
+    <script src="../../js/head-manager.js"></script>
+
+    <style>
+        .conf-grid-2 {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+            gap: 16px;
+            margin-top: 12px;
+        }
+        .conf-panel {
+            background: var(--cor-card-subtle-bg, #f8fafc);
+            border: 1px solid var(--cor-borda, #e2e8f0);
+            border-radius: var(--borda-raio, 8px);
+            padding: 16px;
+            text-align: left;
+        }
+        .conf-upload-box {
+            border: 1.5px dashed var(--cor-upload-borda, #cbd5e1);
+            background: var(--cor-upload-bg, #f8fafc);
+            border-radius: var(--borda-raio, 8px);
+            padding: 20px 16px;
+            text-align: center;
+            cursor: pointer;
+            transition: border-color 150ms ease, background-color 150ms ease;
+        }
+        .conf-upload-box:hover,
+        .conf-upload-box.dragover {
+            border-color: var(--cor-destaque, #2563eb);
+            background: var(--cor-hover-item, #f1f5f9);
+        }
+        .conf-upload-box input[type="file"] {
+            display: none;
+        }
+        .conf-kpis {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+            gap: 12px;
+            margin: 16px 0;
+        }
+        .conf-kpi-card {
+            background: var(--cor-card-bg, #ffffff);
+            border: 1px solid var(--cor-borda, #e2e8f0);
+            border-radius: var(--borda-raio, 8px);
+            padding: 14px 16px;
+            text-align: left;
+            transition: border-color 150ms ease, box-shadow 150ms ease, transform 120ms ease;
+        }
+        .conf-kpi-card--clicavel {
+            cursor: pointer;
+        }
+        .conf-kpi-card--clicavel:hover {
+            border-color: var(--cor-destaque, #2563eb);
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+        }
+        .conf-kpi-card--ativo {
+            border-color: var(--cor-destaque, #2563eb);
+            box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.18);
+        }
+        .conf-kpi-label {
+            font-size: 0.78rem;
+            font-weight: 600;
+            color: var(--cor-texto-secundario, #64748b);
+            margin-bottom: 4px;
+        }
+        .conf-kpi-value {
+            font-size: 1.3rem;
+            font-weight: 700;
+            color: var(--cor-texto-principal, #1e293b);
+        }
+        .conf-badge {
+            display: inline-block;
+            padding: 2px 8px;
+            border-radius: 4px;
+            font-size: 0.72rem;
+            font-weight: 700;
+            letter-spacing: 0.02em;
+            text-transform: uppercase;
+            flex-shrink: 0;
+        }
+        .conf-badge--ok {
+            background: var(--cor-tag-bg, #e0f2fe);
+            color: var(--cor-text-success, #047857);
+        }
+        .conf-badge--alerta {
+            background: rgba(217, 119, 6, 0.14);
+            color: #b45309;
+        }
+        [data-theme="dark"] .conf-badge--alerta {
+            color: #fbbf24;
+        }
+        .conf-badge--erro {
+            background: rgba(185, 28, 28, 0.14);
+            color: var(--cor-text-danger, #b91c1c);
+        }
+        .conf-row-clicavel {
+            cursor: pointer;
+            transition: background-color 120ms ease;
+        }
+        .conf-row-clicavel:hover {
+            background-color: var(--cor-hover-item, #f1f5f9);
+        }
+        .conf-detalhe-row td {
+            background: var(--cor-card-subtle-bg, #f8fafc);
+            padding: 14px 16px;
+            border-bottom: 1px solid var(--cor-borda, #e2e8f0);
+            white-space: normal !important;
+            word-break: break-word;
+            overflow-wrap: anywhere;
+        }
+        .conf-checks-list {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+            gap: 10px;
+            width: 100%;
+            box-sizing: border-box;
+        }
+        .conf-check-item {
+            background: var(--cor-card-bg, #ffffff);
+            border: 1px solid var(--cor-borda, #e2e8f0);
+            border-radius: 6px;
+            padding: 10px 12px;
+            font-size: 0.84rem;
+            text-align: left;
+            min-width: 0;
+            white-space: normal;
+            overflow-wrap: anywhere;
+            line-height: 1.4;
+        }
+        .conf-files-list {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+            margin-top: 8px;
+            text-align: left;
+        }
+        .conf-file-chip {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            padding: 4px 8px;
+            border-radius: 4px;
+            background: var(--cor-card-bg, #ffffff);
+            border: 1px solid var(--cor-borda, #e2e8f0);
+            font-size: 0.78rem;
+            color: var(--cor-texto-principal, #1e293b);
+        }
+        .conf-file-remove {
+            background: none;
+            border: none;
+            color: var(--cor-text-danger, #b91c1c);
+            cursor: pointer;
+            font-weight: 700;
+            padding: 0 4px;
+            font-size: 0.9rem;
+        }
+        .conf-toolbar {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 12px;
+        }
+        .conf-toolbar--bottom {
+            align-items: flex-end;
+        }
+        .conf-toolbar .form-control {
+            height: 40px;
+            min-height: 40px;
+            padding: 8px 12px;
+            box-sizing: border-box;
+            margin: 0;
+            font-size: 0.9rem;
+            line-height: 1.35;
+        }
+        .conf-toolbar select.form-control {
+            padding-right: 28px;
+        }
+        .conf-toolbar .btn-action {
+            height: 40px;
+            padding: 0 16px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            box-sizing: border-box;
+            margin: 0;
+            white-space: nowrap;
+        }
+        .conf-filtros-group {
+            display: flex;
+            gap: 8px;
+            flex-wrap: wrap;
+            align-items: center;
+        }
+        .conf-verbas-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+            gap: 10px;
+            margin-top: 10px;
+        }
+    </style>
+</head>
+
+<body class="preload">
+
+    <div id="sidebar-placeholder"></div>
+
+    <main class="main-content">
+        <header class="main-header" style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 16px; margin-bottom: 24px;">
+            <div class="main-header-info" style="flex: 1; min-width: 260px;">
+                <h1 style="margin: 0 0 6px;">Conferência de Folha TOTVS</h1>
+                <p class="subtitle" style="margin: 0;">Auditoria automatizada de relatórios analíticos do TOTVS Protheus com suporte a múltiplos modelos</p>
+            </div>
+            <a href="hub.html" class="btn-action btn-secondary" style="flex-shrink: 0; text-decoration: none; display: inline-flex; align-items: center;">Voltar para TOTVS / Protheus</a>
+        </header>
+
+        <!-- Seleção de Modelo + Upload -->
+        <section class="module-card module-card--static" style="text-align: left;">
+            <div class="conf-toolbar conf-toolbar--bottom" style="margin-bottom: 8px;">
+                <div style="flex: 1; min-width: 260px;">
+                    <label for="select-modelo-relatorio" style="display: block; font-weight: 600; font-size: 0.88rem; margin-bottom: 6px; color: var(--cor-texto-principal, #1e293b);">
+                        Modelo de Relatório para Conferência
+                    </label>
+                    <select id="select-modelo-relatorio" class="form-control"></select>
+                </div>
+                <div style="display: flex; gap: 8px; align-items: flex-end;">
+                    <button type="button" id="btn-processar-conferencia" class="btn-action" disabled>Executar Conferência</button>
+                    <button type="button" id="btn-limpar-conferencia" class="btn-action btn-secondary" style="display: none;">Limpar</button>
+                </div>
+            </div>
+            <p id="modelo-descricao" class="subtitle" style="margin: 0 0 12px; font-size: 0.86rem;"></p>
+
+            <div style="margin-top: 12px;">
+                <div class="conf-upload-box" id="drop-principal" tabindex="0" role="button" aria-label="Selecionar PDFs dos relatórios TOTVS">
+                    <input type="file" id="input-pdf-principal" accept=".pdf,application/pdf" multiple>
+                    <strong id="label-pdf-principal" style="display: block; color: var(--cor-texto-principal, #1e293b); margin-bottom: 4px;">
+                        Importar Relatórios TOTVS (1 ou mais PDFs)
+                    </strong>
+                    <span id="status-pdf-principal" style="font-size: 0.82rem; color: var(--cor-texto-secundario, #64748b);">
+                        Clique ou arraste os PDFs aqui (ex: Folha SIGA/GPER106 e Demonstrativo de Médias SIGA/GPER080) — identificação automática
+                    </span>
+                    <div id="lista-pdf-principal" class="conf-files-list"></div>
+                </div>
+            </div>
+
+            <!-- Configurações Avançadas: Parâmetros & Mapeamento de Verbas -->
+            <details style="margin-top: 16px;">
+                <summary style="cursor: pointer; font-weight: 600; font-size: 0.88rem; color: var(--cor-destaque, #2563eb);">
+                    Configurações de Encargos e Mapeamento de Códigos de Verba (Opcional)
+                </summary>
+                <div class="conf-panel" style="margin-top: 10px;">
+                    <div class="conf-grid-2" style="margin-top: 0; margin-bottom: 14px;">
+                        <div>
+                            <label for="input-terceiros" style="display: block; font-size: 0.8rem; font-weight: 600; margin-bottom: 4px;">
+                                Alíquota Terceiros % (auto-detectada se vazio)
+                            </label>
+                            <input type="number" id="input-terceiros" step="0.01" min="0" max="30" class="form-control" placeholder="Auto (ex: 5.80)">
+                        </div>
+                        <div>
+                            <label for="input-rat" style="display: block; font-size: 0.8rem; font-weight: 600; margin-bottom: 4px;">
+                                Alíquota RAT/SAT % (auto-detectada se vazio)
+                            </label>
+                            <input type="number" id="input-rat" step="0.01" min="0" max="10" class="form-control" placeholder="Auto (ex: 1.50)">
+                        </div>
+                    </div>
+
+                    <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px;">
+                        <strong style="font-size: 0.85rem;">Mapeamento de Códigos de Verba (separe múltiplos por vírgula)</strong>
+                        <button type="button" id="btn-reset-verbas" class="btn-action btn-secondary" style="padding: 4px 10px; font-size: 0.78rem;">
+                            Restaurar Padrão
+                        </button>
+                    </div>
+                    <div id="container-verbas-config" class="conf-verbas-grid"></div>
+                </div>
+            </details>
+        </section>
+
+        <!-- Estado Vazio Inicial -->
+        <section id="conf-empty-state" class="module-card module-card--static" style="text-align: center; padding: 36px 20px;">
+            <h3 style="margin-bottom: 6px;">Nenhum relatório processado ainda</h3>
+            <p class="subtitle" style="max-width: 540px; margin: 0 auto;">
+                Selecione o PDF da 2ª Parcela do 13º Salário (<strong>SIGA/GPER106</strong>) acima — e, se desejar auditar médias e adiantamentos mês a mês, anexe também o <strong>SIGA/GPER080</strong>.
+            </p>
+        </section>
+
+        <!-- Resultados da Auditoria -->
+        <div id="conf-resultados" style="display: none;">
+            <section class="module-card module-card--static" style="text-align: left;">
+                <div class="conf-toolbar">
+                    <div>
+                        <h2 id="titulo-empresa-conf" style="margin: 0 0 2px; font-size: 1.1rem;"></h2>
+                        <p id="subtitulo-empresa-conf" class="subtitle" style="margin: 0; font-size: 0.84rem;"></p>
+                    </div>
+                    <div class="conf-filtros-group">
+                        <button type="button" id="btn-export-excel" class="btn-action">Exportar Excel</button>
+                        <button type="button" id="btn-export-pdf" class="btn-action btn-secondary">Exportar PDF</button>
+                    </div>
+                </div>
+
+                <div id="conf-kpis" class="conf-kpis"></div>
+                <div id="conf-batimento-empresa" class="conf-panel" style="margin-top: 8px;"></div>
+            </section>
+
+            <!-- Tabela de Colaboradores -->
+            <section class="module-card module-card--static" style="text-align: left;">
+                <div class="conf-toolbar">
+                    <h3 style="margin: 0;">Auditoria por Colaborador <span id="contador-filtrados" style="font-weight: 400; font-size: 0.86rem; color: var(--cor-texto-secundario, #64748b);"></span></h3>
+                    <div class="conf-filtros-group">
+                        <select id="filtro-status" class="form-control" style="width: auto; min-width: 150px;" aria-label="Filtrar por status">
+                            <option value="todos">Todos os status</option>
+                            <option value="erro">Apenas com Erro</option>
+                            <option value="alerta">Apenas com Alerta</option>
+                            <option value="ok">Apenas OK</option>
+                        </select>
+                        <select id="filtro-situacao" class="form-control" style="width: auto; min-width: 150px;" aria-label="Filtrar por situação">
+                            <option value="todos">Todas as situações</option>
+                            <option value="NORMAL">Normal</option>
+                            <option value="FERIAS">Férias</option>
+                            <option value="AFASTADO">Afastado</option>
+                            <option value="DEMITIDO">Demitido</option>
+                            <option value="MATERNIDADE">Com Lic. Maternidade</option>
+                        </select>
+                        <input type="text" id="busca-colaborador" class="form-control" style="width: 220px;" placeholder="Buscar nome ou matrícula..." aria-label="Buscar colaborador">
+                    </div>
+                </div>
+
+                <div class="table-responsive">
+                    <table class="data-table" id="tabela-conferencia">
+                        <thead>
+                            <tr>
+                                <th>Matrícula</th>
+                                <th>Colaborador</th>
+                                <th>Situação</th>
+                                <th id="th-ref-avos" style="text-align: right;">Avos</th>
+                                <th style="text-align: right;">Proventos</th>
+                                <th style="text-align: right;">Descontos</th>
+                                <th style="text-align: right;">Líquido</th>
+                                <th style="text-align: right;">FGTS</th>
+                                <th style="text-align: center;">Status</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tabela-conferencia-body"></tbody>
+                    </table>
+                </div>
+            </section>
+
+            <!-- Colaboradores ausentes na folha (presentes apenas no GPER080) -->
+            <section id="sec-ausentes-folha" class="module-card module-card--static" style="display: none; text-align: left;">
+                <h3 style="margin: 0 0 6px;">Presentes no Demonstrativo de Médias (GPER080) e Ausentes na Folha (GPER106)</h3>
+                <p class="subtitle" style="margin: 0 0 12px;">Confira se são colaboradores demitidos ou transferidos antes do fechamento.</p>
+                <div class="table-responsive">
+                    <table class="data-table">
+                        <thead>
+                            <tr>
+                                <th>Matrícula</th>
+                                <th>Nome</th>
+                                <th>Admissão</th>
+                                <th style="text-align: right;">Média Pgto GPER080</th>
+                                <th style="text-align: right;">Adiantamento GPER080</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tabela-ausentes-body"></tbody>
+                    </table>
+                </div>
+            </section>
+        </div>
+    </main>
+
+    <div id="toast-container"></div>
+
+    <script src="../../js/loader.js" defer></script>
+    <script type="module" src="../../js/totvs/conferencia/conferencia-folha.js"></script>
+</body>
+
+</html>
