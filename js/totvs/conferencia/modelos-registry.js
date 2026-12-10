@@ -23,9 +23,9 @@ export const MODELOS_RELATORIO = [
     {
         id: 'gper106-13-1p',
         nome: '1ª Parcela / Adiantamento do 13º Salário',
-        descricao: 'Conferência do adiantamento da 1ª parcela do 13º salário (avos até novembro, médias proporcionais e FGTS).',
-        status: 'em_breve',
-        aceitaComplementar: false
+        descricao: 'Conferência do adiantamento da 1ª parcela do 13º salário (avos até dezembro × % adiantamento, parcela fixa, médias proporcionais com cruzamento opcional SIGA/GPER080, isenção de INSS/IRRF e FGTS 8%/2%).',
+        status: 'disponivel',
+        aceitaComplementar: true
     },
     {
         id: 'gper106-13-2p',

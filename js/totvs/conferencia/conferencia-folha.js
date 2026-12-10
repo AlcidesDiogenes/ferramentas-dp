@@ -9,6 +9,7 @@ import { extrairLinhasPDF } from './pdf-extractor.js';
 import { parseGper106 } from './modelos/gper106-13-2p-parser.js';
 import { parseGper080 } from './modelos/gper080-medias-parser.js';
 import { auditarGper106 } from './modelos/gper106-13-2p-auditor.js';
+import { auditarGper106PrimeiraParcela } from './modelos/gper106-13-1p-auditor.js';
 import { auditarGper106Mensal } from './modelos/gper106-mensal-auditor.js';
 import { auditarGper106Adiantamento } from './modelos/gper106-adiantamento-auditor.js';
 import { exportarConferenciaExcel, exportarConferenciaPDF } from './conferencia-export.js';
@@ -223,6 +224,7 @@ document.addEventListener('DOMContentLoaded', () => {
             const listaMedias = [];
             const arquivosSemTexto = [];
             let ehFolhaMensalDetectada = false;
+            let eh13PrimeiraDetectado = false;
             let eh13Detectado = false;
             let ehAdiantamentoDetectado = false;
 
@@ -237,7 +239,9 @@ document.addEventListener('DOMContentLoaded', () => {
                     listaMedias.push(parseGper080(pdf.linhas));
                 } else {
                     const parsed = parseGper106(pdf.linhas);
-                    if (/2a\.?\s*Parcela\s+do\s+13o/i.test(amostra)) {
+                    if (/1a\.?\s*Parcela\s+do\s+13o/i.test(amostra)) {
+                        eh13PrimeiraDetectado = true;
+                    } else if (/2a\.?\s*Parcela\s+do\s+13o/i.test(amostra)) {
                         eh13Detectado = true;
                     } else if (/Adiantamento\s*-\s*Periodo/i.test(amostra)) {
                         ehAdiantamentoDetectado = true;
@@ -255,13 +259,16 @@ document.addEventListener('DOMContentLoaded', () => {
                 throw new Error('Não foi possível identificar colaboradores do relatório SIGA/GPER106 nos PDFs enviados.');
             }
 
-            if (ehAdiantamentoDetectado && !ehFolhaMensalDetectada && !eh13Detectado) {
+            if (ehAdiantamentoDetectado && !ehFolhaMensalDetectada && !eh13Detectado && !eh13PrimeiraDetectado) {
                 selectModelo.value = 'gper106-adiantamento';
                 atualizarModeloUI();
-            } else if (ehFolhaMensalDetectada && !eh13Detectado && !ehAdiantamentoDetectado) {
+            } else if (ehFolhaMensalDetectada && !eh13Detectado && !ehAdiantamentoDetectado && !eh13PrimeiraDetectado) {
                 selectModelo.value = 'gper106-folha-mensal';
                 atualizarModeloUI();
-            } else if (eh13Detectado && !ehFolhaMensalDetectada && !ehAdiantamentoDetectado) {
+            } else if (eh13PrimeiraDetectado && !eh13Detectado && !ehFolhaMensalDetectada && !ehAdiantamentoDetectado) {
+                selectModelo.value = 'gper106-13-1p';
+                atualizarModeloUI();
+            } else if (eh13Detectado && !ehFolhaMensalDetectada && !ehAdiantamentoDetectado && !eh13PrimeiraDetectado) {
                 selectModelo.value = 'gper106-13-2p';
                 atualizarModeloUI();
             }
@@ -299,15 +306,20 @@ document.addEventListener('DOMContentLoaded', () => {
                 ultimoResultado = auditarGper106Adiantamento(dadosFolha, configUsuario);
             } else if (modeloSel === 'gper106-folha-mensal') {
                 ultimoResultado = auditarGper106Mensal(dadosFolha, configUsuario);
+            } else if (modeloSel === 'gper106-13-1p') {
+                ultimoResultado = auditarGper106PrimeiraParcela(dadosFolha, dadosMedias, configUsuario);
             } else {
                 ultimoResultado = auditarGper106(dadosFolha, dadosMedias, configUsuario);
             }
+            ultimoResultado.modeloId = modeloSel;
             renderizarResultado(ultimoResultado);
             const nomeModeloNotif = modeloSel === 'gper106-adiantamento'
                 ? 'Adiantamento'
                 : modeloSel === 'gper106-folha-mensal'
                     ? 'Folha Mensal'
-                    : '2ª Parcela 13º';
+                    : modeloSel === 'gper106-13-1p'
+                        ? '1ª Parcela 13º'
+                        : '2ª Parcela 13º';
             notificar(`Conferência (${nomeModeloNotif}) concluída: ${ultimoResultado.kpis.totalColaboradores} colaboradores analisados.`, 'success');
         } catch (err) {
             console.error(err);
@@ -343,8 +355,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
         const ehMensal = res.modeloId === 'gper106-folha-mensal';
         const ehAdto = res.modeloId === 'gper106-adiantamento';
+        const eh13Primeira = res.modeloId === 'gper106-13-1p';
         const thRefAvos = document.getElementById('th-ref-avos');
-        if (thRefAvos) thRefAvos.textContent = ehAdto ? 'Dias' : (ehMensal ? 'Ref.' : 'Avos');
+        if (thRefAvos) thRefAvos.textContent = ehAdto ? 'Dias' : ((ehMensal || eh13Primeira) ? 'Ref.' : 'Avos');
 
         let textoEncargos = `Empresa ${res.parametrosEncargos.aliquotaInssEmpresa}% · Terceiros ${res.parametrosEncargos.aliquotaTerceiros}% · RAT ${res.parametrosEncargos.aliquotaRat}%`;
         if (ehMensal && res.parametrosEncargos.porFilial && Object.keys(res.parametrosEncargos.porFilial).length > 1) {
@@ -357,7 +370,9 @@ document.addEventListener('DOMContentLoaded', () => {
         tituloEmpresa.textContent = `${res.meta.grupoEmpresa || 'Empresa'} — Filial ${res.meta.filialNome || ''}`;
         subtituloEmpresa.textContent = ehAdto
             ? `Competência: ${res.meta.competencia || '-'} | Dt.Ref: ${res.meta.dtRef || '-'} | Dt.Pagto: ${res.meta.dtPagto || '-'} | Conferência de Adiantamento Salarial`
-            : `Competência: ${res.meta.competencia || '-'} | Dt.Ref: ${res.meta.dtRef || '-'} | Dt.Pagto: ${res.meta.dtPagto || '-'} | Encargos (${res.parametrosEncargos.detectadoAutomaticamente ? 'auto-detectados' : 'configurados'}): ${textoEncargos}`;
+            : eh13Primeira
+                ? `Competência: ${res.meta.competencia || '-'} | Dt.Ref: ${res.meta.dtRef || '-'} | Dt.Pagto: ${res.meta.dtPagto || '-'} | Conferência 1ª Parcela 13º (sem encargos patronais na 1ª parcela)`
+                : `Competência: ${res.meta.competencia || '-'} | Dt.Ref: ${res.meta.dtRef || '-'} | Dt.Pagto: ${res.meta.dtPagto || '-'} | Encargos (${res.parametrosEncargos.detectadoAutomaticamente ? 'auto-detectados' : 'configurados'}): ${textoEncargos}`;
 
         const k = res.kpis;
         kpisWrap.innerHTML = `
@@ -386,8 +401,8 @@ document.addEventListener('DOMContentLoaded', () => {
                 <div class="conf-kpi-value">R$ ${fmtMoeda(ehAdto ? k.proventos : k.fgts)}</div>
             </div>
             <div class="conf-kpi-card">
-                <div class="conf-kpi-label">${ehAdto ? 'Desc. Prov. eConsig' : (ehMensal ? 'INSS + IRRF Total' : 'Ded. Maternidade (E12)')}</div>
-                <div class="conf-kpi-value">R$ ${fmtMoeda(ehAdto ? k.descontos : (ehMensal ? (k.inss + k.irrf) : k.deducaoMaternidade))}</div>
+                <div class="conf-kpi-label">${ehAdto ? 'Desc. Prov. eConsig' : (eh13Primeira ? 'Total Descontos' : (ehMensal ? 'INSS + IRRF Total' : 'Ded. Maternidade (E12)'))}</div>
+                <div class="conf-kpi-value">R$ ${fmtMoeda((ehAdto || eh13Primeira) ? k.descontos : (ehMensal ? (k.inss + k.irrf) : k.deducaoMaternidade))}</div>
             </div>
         `;
 
