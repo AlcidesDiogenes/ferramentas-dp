@@ -42,3 +42,7 @@ Antes de dar como resolvido um ajuste de cor, confirme visualmente no navegador 
 ### Cuidado extra: nomes de variáveis errados/antigos
 
 Já apareceram no projeto `var(--cor-texto)`, `var(--cor-primaria)`, `var(--cor-sucesso)`, `var(--cor-erro)`, `var(--cor-fundo-app)`, `var(--cor-fundo-card)` — nomes de uma convenção antiga que **não existem** em `css/variables.css` (os nomes certos são `--cor-texto-principal`, `--cor-destaque`, `--cor-text-success`, `--cor-text-danger`, `--cor-fundo`, `--cor-card-bg`). Uma `var()` para uma variável inexistente e sem fallback não gera erro no console — a propriedade só é ignorada silenciosamente (texto herda a cor do elemento pai, fundo vira transparente), então o bug passa despercebido até alguém notar visualmente que uma cor "sumiu" ou que um destaque semântico (ex: hora extra em verde, atraso em vermelho) parou de aparecer. Ao mexer em qualquer `var(--cor-...)`, confira que o nome existe de fato em `css/variables.css`.
+
+## Regra de Preview Obrigatório antes de Enviar para o Git
+
+**Regra:** antes de executar `git commit` e `git push` para o repositório remoto em qualquer alteração de código ou interface deste projeto, **o usuário sempre deve testar o preview ao vivo primeiro** (via `node server.js` em `http://localhost:3000`). Aguarde a validação/aprovação do usuário no preview antes de enviar as alterações para o Git.

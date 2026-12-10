@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import '../js/totvs/analise-consignado-parser.js';
 import '../js/totvs/analise-fgts-parser.js';
+import '../js/totvs/analise-consignado-export.js';
 
 const {
     ehRubricaConsignadoDesconto,
@@ -235,4 +236,204 @@ Total FGTS 2.000,00 159,95 0,00 0,00 0,00 159,95
     assert.equal(cruz.reVsFgtsDigital.faltantesNoFgtsDigital[0].nome, 'PEDRO FALTANTE FICTICIO');
     assert.equal(cruz.reVsFgtsDigital.faltantesFgts, 120);
     assert.equal(cruz.reVsFgtsDigital.difArredondamento, 0.05);
+});
+
+test('parseFgtsDigitalFgts reconstrói nomes quebrados em 2 linhas e lê Relação de Estabelecimentos', () => {
+    const texto = `
+Detalhe da Guia a Ser Emitida
+Empregador: 00.000.000
+Nome Empregador: EMPRESA FICTICIA LTDA Qtd. Trabalhadores FGTS: 3
+Total da Guia (FGTS + Consignado): 1.500,00
+Estabelecimento: 00.000.000/0001-00
+11/2026 ANTONIO LUCAS FLORENTINO
+CAMURCA GUIMARAES
+11/2026 010100000120230101 111.111.111-11 101 18/12/2026 Mensal 3.000,00 240,00 0,00 0,00 0,00 240,00
+FRANCISCO CARLOS CAVALCANTE
+11/2026 010100000220230101 222.222.222-22 101 18/12/2026 Mensal 2.000,00 160,00 0,00 0,00 0,00 160,00
+DO NASCIMENTO
+11/2026 MARIA TESTE SIMPLES 010100000320230101 333.333.333-33 101 18/12/2026 Mensal 1.000,00 80,00 0,00 0,00 0,00 80,00
+Total do Estabelecimento 00.000.000/0001-00 6.000,00 480,00 0,00 0,00 0,00 480,00
+Relação de Estabelecimentos
+11/2026 00.000.000/0001-00 3 6.000,00 480,00
+Total FGTS 6.000,00 480,00
+`;
+
+    assert.equal(detectarTipoRelatorio(texto), 'fgts_digital_fgts');
+    const res = parseFgtsDigitalFgts(texto);
+    assert.equal(res.trabalhadores.length, 3);
+    assert.equal(res.trabalhadores[0].nome, 'ANTONIO LUCAS FLORENTINO CAMURCA GUIMARAES');
+    assert.equal(res.trabalhadores[1].nome, 'FRANCISCO CARLOS CAVALCANTE DO NASCIMENTO');
+    assert.equal(res.trabalhadores[2].nome, 'MARIA TESTE SIMPLES');
+    assert.equal(res.estabelecimentos.length, 1);
+    assert.equal(res.estabelecimentos[0].qtdTrabalhadores, 3);
+    assert.equal(res.totalFgts, 480);
+});
+
+test('parseFgtsDigitalConsignado lê cabeçalho quebrado, contratos alfanuméricos e nomes em 2 linhas', () => {
+    const texto = `
+Detalhe da Guia a Ser Emitida
+Qtd. Trabalhadores Consignado:
+Empregador: 00.000.000 2
+Total da Guia (FGTS + Consignado): 950,50
+11/2026 18/12/2026 ANA PAULA OLIVEIRA
+11/2026 18/12/2026 01010001 111.111.111-11 ABC12345 341 1.1.00001 250,25
+DA SILVA
+11/2026 18/12/2026 01010001 111.111.111-11 DEF98765 104 1.1.00002 200,25
+11/2026 18/12/2026 BRUNO FICTICIO 999 222.222.222-22 2025009 237 1.1.00003 500,00
+Total Consignado 950,50
+`;
+
+    assert.equal(detectarTipoRelatorio(texto), 'fgts_digital_consignado');
+    const res = parseFgtsDigitalConsignado(texto);
+    assert.equal(res.meta.qtdTrabalhadoresDeclarada, 2);
+    assert.equal(res.contratos.length, 3);
+    assert.equal(res.trabalhadores.length, 2);
+    assert.equal(res.total, 950.5);
+    assert.equal(res.trabalhadores[0].qtdContratos, 2);
+    assert.equal(res.trabalhadores[0].total, 450.5);
+});
+
+test('parseReFgts mantém trabalhador dividido entre páginas e separa desligados', () => {
+    const paginas = [
+        {
+            pageNum: 1,
+            items: [
+                { x: 20, y: 780, str: 'Relatório Conferência de FGTS' },
+                { x: 20, y: 760, str: 'Grupo de Empresa: 01 - TESTE Competência: 11/2026' },
+                { x: 20, y: 740, str: 'Filial CNPJ/CPF Endereço' },
+                { x: 20, y: 720, str: '01 00.000.000/0001-00 RUA TESTE, 100' },
+                { x: 20, y: 700, str: 'CARLA ATIVA FICTICIA 01010001 111.111.111-11 101 8%' }
+            ]
+        },
+        {
+            pageNum: 2,
+            items: [
+                { x: 20, y: 760, str: '11 - FGTS mensal R$ 2.500,00 R$ 200,00' },
+                { x: 20, y: 745, str: 'TOTAL R$ 2.500,00 R$ 200,00' },
+                { x: 20, y: 720, str: 'MARCOS DESLIGADO FICTICIO 01010002 222.222.222-22 101 25/11/2026 8%' },
+                { x: 20, y: 705, str: '15 - FGTS mensal rescisório R$ 1.000,00 R$ 80,00' },
+                { x: 20, y: 690, str: 'TOTAL R$ 1.000,00 R$ 80,00' },
+                { x: 20, y: 660, str: 'Totalizador Geral' },
+                { x: 20, y: 645, str: 'TOTAL R$ 3.500,00 R$ 280,00' }
+            ]
+        }
+    ];
+
+    assert.equal(detectarTipoRelatorio(paginas), 're_fgts');
+    const re = parseReFgts(paginas);
+    assert.equal(re.meta.qtdTotal, 2);
+    assert.equal(re.ativos.length, 1);
+    assert.equal(re.desligados.length, 1);
+    assert.equal(re.ativos[0].totalFgts, 200);
+    assert.equal(re.desligadosFgts, 80);
+    assert.equal(re.semDesligadosFgts, 200);
+});
+
+test('parseFgtsDigitalFgts desconta encargos (juros/multa) antes de calcular parcela não-FGTS (C1)', () => {
+    const res = parseFgtsDigitalFgts(`
+Detalhe da Guia a Ser Emitida
+Qtd. Trabalhadores FGTS: 1
+Total da Guia (FGTS + Consignado): 100,00
+Estabelecimento: 00.000.000/0001-00
+11/2026 JOAO ATRASO FICTICIO 01010001 111.111.111-11 101 18/12/2026 Mensal 1.000,00 80,00 10,00 2,00 8,00 100,00
+Total do Estabelecimento 00.000.000/0001-00 1.000,00 80,00 10,00 2,00 8,00 100,00
+Total FGTS 1.000,00 80,00 10,00 2,00 8,00 100,00
+`);
+
+    assert.equal(res.totalFgts, 80);
+    assert.equal(res.meta.totalEncargos, 20);
+    assert.equal(res.meta.consignadoImplicito, 0);
+});
+
+test('cruzarRelatoriosConsignadoFgts fecha estabelecimentos com sobras exclusivas e divergência de alíquota (C2)', () => {
+    const reFgts = parseReFgts(`
+Filial CNPJ/CPF Endereço
+01 00.000.000/0001-00 RUA A
+JOAO FICTICIO A 01010001 111.111.111-11 103 2%
+11 - FGTS mensal R$ 1.000,00 R$ 20,00
+TOTAL R$ 1.000,00 R$ 20,00
+`);
+
+    const fgtsDigital = parseFgtsDigitalFgts(`
+Detalhe da Guia a Ser Emitida
+Qtd. Trabalhadores FGTS: 2
+Estabelecimento: 00.000.000/0001-00
+11/2026 JOAO FICTICIO A 01010001 111.111.111-11 101 18/12/2026 Mensal 1.000,00 80,00 0,00 0,00 0,00 80,00
+Total do Estabelecimento 00.000.000/0001-00 1.000,00 80,00 0,00 0,00 0,00 80,00
+Estabelecimento: 00.000.000/0002-00
+11/2026 MARIA EXTRA FICTICIA 01010002 222.222.222-22 101 18/12/2026 Mensal 500,00 40,00 0,00 0,00 0,00 40,00
+Total do Estabelecimento 00.000.000/0002-00 500,00 40,00 0,00 0,00 0,00 40,00
+Total FGTS 1.500,00 120,00 0,00 0,00 0,00 120,00
+`);
+
+    const { reVsFgtsDigital: rf } = cruzarRelatoriosConsignadoFgts({ reFgts, fgtsDigital });
+    assert.equal(rf.divergentesValor.length, 1);
+    assert.equal(rf.sobrandoNoFgtsDigital.length, 1);
+    assert.equal(rf.porEstabelecimento.length, 2);
+
+    const somaEstabCentavos = rf.porEstabelecimento.reduce((acc, e) => acc + e.difArredondamentoCentavos, 0);
+    assert.equal(somaEstabCentavos, rf.difArredondamentoCentavos);
+});
+
+test('TotvsConsignadoExport exporta todos os 4 slots isolados, traduz status e respeita limite de 31 chars (C3)', () => {
+    const exp = globalThis.TotvsConsignadoExport;
+    assert.equal(exp.traduzirStatus('ok'), 'Conferido');
+    assert.equal(exp.traduzirStatus('so_folha'), 'Só no Sistema (Folha)');
+    assert.equal(exp.traduzirStatus('so_guia'), 'Só no FGTS Digital (Guia)');
+
+    const folha = parseFolhaAnaliticaTexto(`
+Filial 01 Nome ANA FICTICIA Matricula 000101
+868 ECONSIGNADO 0,00 300,00
+Totais Funcionário
+`);
+    const reSemDesligados = parseReFgts(`
+Filial CNPJ/CPF Endereço
+01 00.000.000/0001-00 RUA A
+ANA FICTICIA 01010001 111.111.111-11 101 8%
+11 - FGTS mensal R$ 1.000,00 R$ 80,00
+TOTAL R$ 1.000,00 R$ 80,00
+`);
+    const fgtsDigital = parseFgtsDigitalFgts(`
+Detalhe da Guia a Ser Emitida
+Estabelecimento: 00.000.000/0001-00
+11/2026 ANA FICTICIA 01010001 111.111.111-11 101 18/12/2026 Mensal 1.000,00 80,00 0,00 0,00 0,00 80,00
+Total FGTS 1.000,00 80,00 0,00 0,00 0,00 80,00
+`);
+    const fgtsConsignado = parseFgtsDigitalConsignado(`
+Detalhe da Guia a Ser Emitida
+11/2026 18/12/2026 ANA FICTICIA 01010001 111.111.111-11 123 341 1.1.0001 300,00
+Total Consignado 300,00
+`);
+
+    // Mock leve de XLSX em globalThis
+    const sheetNamesWritten = [];
+    globalThis.XLSX = {
+        utils: {
+            book_new: () => ({ SheetNames: [], Sheets: {} }),
+            aoa_to_sheet: (aoa) => ({ '!ref': `A1:F${aoa.length}` }),
+            decode_range: () => ({ s: { r: 0, c: 0 }, e: { r: 0, c: 0 } }),
+            encode_cell: () => 'A1',
+            book_append_sheet: (wb, ws, name) => {
+                assert.ok(name.length <= 31, `Aba > 31 chars: ${name}`);
+                wb.SheetNames.push(name);
+                sheetNamesWritten.push(name);
+            }
+        },
+        writeFile: () => {}
+    };
+
+    try {
+        for (const entradaIsolada of [
+            { folha },
+            { reFgts: reSemDesligados },
+            { fgtsDigital },
+            { fgtsConsignado }
+        ]) {
+            assert.doesNotThrow(() => exp.exportarExcelConsignado(entradaIsolada));
+            assert.doesNotThrow(() => exp.construirDocDefinitionPdf(entradaIsolada));
+        }
+        assert.ok(sheetNamesWritten.length >= 5);
+    } finally {
+        delete globalThis.XLSX;
+    }
 });

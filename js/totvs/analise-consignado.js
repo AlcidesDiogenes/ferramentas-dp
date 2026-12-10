@@ -8,7 +8,9 @@
  * 4. RE do FGTS (Relatório Conferência de FGTS)
  * e executa automaticamente os cruzamentos disponíveis conforme os arquivos carregados.
  */
-document.addEventListener('DOMContentLoaded', () => {
+function iniciarAnaliseConsignadoFgts() {
+    if (window.__analiseConsignadoFgtsIniciada) return;
+    window.__analiseConsignadoFgtsIniciada = true;
     const estado = {
         folha: null,
         fgtsConsignado: null,
@@ -29,13 +31,19 @@ document.addEventListener('DOMContentLoaded', () => {
         re_fgts: 'reFgts'
     };
     const NOME_SLOT = {
-        folha: 'Folha Analítica',
-        fgtsConsignado: 'FGTS Digital — Consignado',
-        fgtsDigital: 'FGTS Digital — FGTS',
-        reFgts: 'RE do FGTS'
+        folha: 'Sistema (Protheus) • Folha GPER106',
+        reFgts: 'Sistema (Protheus) • Conferência FGTS (RE)',
+        fgtsDigital: 'FGTS Digital • Guia FGTS',
+        fgtsConsignado: 'FGTS Digital • Guia Consignado'
     };
 
+    function pluralizar(n, singular, plural) {
+        return `${n} ${n === 1 ? singular : plural}`;
+    }
+
     const btnLimparTudo = document.getElementById('btn-limpar-tudo');
+    const fileInputLote = document.getElementById('file-input-lote');
+    const listaArquivosStatus = document.getElementById('lista-arquivos-consignado');
     const metaSection = document.getElementById('meta-consignado-section');
     const metaResumoBadges = document.getElementById('meta-resumo-badges');
 
@@ -51,19 +59,44 @@ document.addEventListener('DOMContentLoaded', () => {
     const tabelaCruzConsigBody = document.getElementById('tabela-cruz-consignado-body');
     const tabelaCruzConsigFoot = document.getElementById('tabela-cruz-consignado-foot');
 
+    const blocoMacroCruzamentos = document.getElementById('bloco-macro-cruzamentos');
+    const blocoMacroSistema = document.getElementById('bloco-macro-sistema');
+    const blocoMacroFgtsDigital = document.getElementById('bloco-macro-fgts-digital');
+    const folhaAnaliticaCard = document.getElementById('folha-analitica-card');
+
     const cruzFgtsSection = document.getElementById('cruzamento-fgts-section');
     const kpisCruzFgts = document.getElementById('kpis-cruz-fgts');
     const blocoFaltantesFgts = document.getElementById('bloco-faltantes-fgts');
+    const detalhesFaltantesFgts = document.getElementById('detalhes-faltantes-fgts');
+    const summaryFaltantesFgts = document.getElementById('summary-faltantes-fgts');
     const tabelaFaltantesBody = document.getElementById('tabela-faltantes-fgts-body');
     const tabelaFaltantesFoot = document.getElementById('tabela-faltantes-fgts-foot');
+
+    const blocoSobrandoFgts = document.getElementById('bloco-sobrando-fgts');
+    const detalhesSobrandoFgts = document.getElementById('detalhes-sobrando-fgts');
+    const summarySobrandoFgts = document.getElementById('summary-sobrando-fgts');
+    const tabelaSobrandoBody = document.getElementById('tabela-sobrando-fgts-body');
+    const tabelaSobrandoFoot = document.getElementById('tabela-sobrando-fgts-foot');
+
+    const blocoDivergentesFgts = document.getElementById('bloco-divergentes-fgts');
+    const detalhesDivergentesFgts = document.getElementById('detalhes-divergentes-fgts');
+    const summaryDivergentesFgts = document.getElementById('summary-divergentes-fgts');
+    const tabelaDivergentesBody = document.getElementById('tabela-divergentes-fgts-body');
+    const tabelaDivergentesFoot = document.getElementById('tabela-divergentes-fgts-foot');
+
     const tabelaConciliacaoEstabBody = document.getElementById('tabela-conciliacao-estab-body');
     const tabelaConciliacaoEstabFoot = document.getElementById('tabela-conciliacao-estab-foot');
 
     // Seção RE do FGTS
     const reFgtsSection = document.getElementById('re-fgts-section');
     const kpisReFgts = document.getElementById('kpis-re-fgts');
+    const summaryDesligadosRe = document.getElementById('summary-desligados-re');
     const tabelaDesligadosBody = document.getElementById('tabela-desligados-re-body');
     const tabelaDesligadosFoot = document.getElementById('tabela-desligados-re-foot');
+
+    const detalhesCruzConsig = document.getElementById('detalhes-cruz-consignado');
+    const detalhesFgtsConsig = document.getElementById('detalhes-fgts-consignado');
+    const detalhesColaboradoresFolha = document.getElementById('detalhes-colaboradores-folha');
 
     // Seção FGTS Digital - Consignado
     const fgtsConsigSection = document.getElementById('fgts-consignado-section');
@@ -136,29 +169,42 @@ document.addEventListener('DOMContentLoaded', () => {
         return card;
     }
 
-    async function extrairPaginasPdfComCoordenadas(file) {
-        if (typeof pdfjsLib === 'undefined') {
-            throw new Error('Biblioteca PDF.js ainda não carregada. Tente novamente em instantes.');
+    async function aguardarPdfJs(timeoutMs = 8000) {
+        const inicio = Date.now();
+        while (typeof pdfjsLib === 'undefined') {
+            if (Date.now() - inicio > timeoutMs) {
+                throw new Error('Biblioteca PDF.js não carregou a tempo. Verifique sua conexão e recarregue a página.');
+            }
+            await new Promise((r) => setTimeout(r, 150));
         }
+        return pdfjsLib;
+    }
 
-        if (pdfjsLib.GlobalWorkerOptions && !pdfjsLib.GlobalWorkerOptions.workerSrc) {
-            pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+    async function extrairPaginasPdfComCoordenadas(file) {
+        const lib = await aguardarPdfJs();
+
+        if (lib.GlobalWorkerOptions && !lib.GlobalWorkerOptions.workerSrc) {
+            lib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
         }
 
         const buffer = await file.arrayBuffer();
-        const pdf = await pdfjsLib.getDocument({ data: new Uint8Array(buffer) }).promise;
+        const pdf = await lib.getDocument({ data: new Uint8Array(buffer) }).promise;
         const paginas = [];
 
         for (let pageNum = 1; pageNum <= pdf.numPages; pageNum++) {
             const page = await pdf.getPage(pageNum);
+            const viewport = page.getViewport({ scale: 1 });
             const textContent = await page.getTextContent();
             const items = [];
             for (const item of textContent.items) {
                 const str = String(item.str || '').trim();
                 if (!str) continue;
+                const m = lib.Util && typeof lib.Util.transform === 'function' && item.transform
+                    ? lib.Util.transform(viewport.transform, item.transform)
+                    : null;
                 items.push({
-                    x: item.transform ? Number(item.transform[4] || 0) : 0,
-                    y: item.transform ? Number(item.transform[5] || 0) : 0,
+                    x: m ? Number(m[4] || 0) : (item.transform ? Number(item.transform[4] || 0) : 0),
+                    y: m ? Number(viewport.height - (m[5] || 0)) : (item.transform ? Number(item.transform[5] || 0) : 0),
                     str
                 });
             }
@@ -171,6 +217,7 @@ document.addEventListener('DOMContentLoaded', () => {
     function atualizarStatusSlot(slot, texto, isSucesso, isErro) {
         const card = document.getElementById(`slot-${slot}`);
         const statusEl = document.getElementById(`status-slot-${slot}`);
+        const iconEl = document.getElementById(`icon-slot-${slot}`);
         const btnLimparSlot = document.querySelector(`.btn-limpar-slot[data-slot="${slot}"]`);
 
         if (statusEl) {
@@ -181,6 +228,14 @@ document.addEventListener('DOMContentLoaded', () => {
                     ? 'var(--cor-text-success, #047857)'
                     : 'var(--cor-texto-secundario, #64748b)';
             statusEl.style.fontWeight = isSucesso || isErro ? '600' : '400';
+        }
+        if (iconEl) {
+            iconEl.textContent = isErro ? '✗' : isSucesso ? '✓' : '○';
+            iconEl.style.color = isErro
+                ? 'var(--cor-text-danger, #b91c1c)'
+                : isSucesso
+                    ? 'var(--cor-text-success, #047857)'
+                    : 'var(--cor-texto-secundario, #64748b)';
         }
         if (card) {
             card.style.borderColor = isErro
@@ -214,20 +269,22 @@ document.addEventListener('DOMContentLoaded', () => {
     function renderizarFolhaAnalitica() {
         const res = estado.folha;
         if (!res) {
+            if (folhaAnaliticaCard) folhaAnaliticaCard.style.display = 'none';
             kpisSection.style.display = 'none';
             rubricasSection.style.display = 'none';
             colaboradoresSection.style.display = 'none';
             return;
         }
+        if (folhaAnaliticaCard) folhaAnaliticaCard.style.display = 'block';
 
         kpisGrid.innerHTML = '';
         const conf = res.conferenciaTotalEmpresa;
 
         kpisGrid.appendChild(
             criarKpiCard(
-                'Total Descontado (Colaboradores)',
+                'Folha Analítica — Soma dos Colaboradores',
                 `R$ ${formatarMoeda(res.totalGeral)}`,
-                `${res.colaboradores.length} colaborador(es) com eConsignado`,
+                `${pluralizar(res.colaboradores.length, 'colaborador', 'colaboradores')} com eConsignado`,
                 'var(--cor-destaque, #2563eb)'
             )
         );
@@ -236,7 +293,7 @@ document.addEventListener('DOMContentLoaded', () => {
             const bateu = conf.status === 'ok';
             kpisGrid.appendChild(
                 criarKpiCard(
-                    'Total Empresa PDF (Descontos)',
+                    'Folha Analítica — Quadro Total Empresa',
                     `R$ ${formatarMoeda(conf.totalEmpresaPdf)}`,
                     bateu ? 'Conferido 100% com os colaboradores' : `Diferença de R$ ${formatarMoeda(conf.diferenca)}`,
                     bateu ? 'var(--cor-text-success, #047857)' : 'var(--cor-text-danger, #b91c1c)'
@@ -244,17 +301,17 @@ document.addEventListener('DOMContentLoaded', () => {
             );
         } else {
             kpisGrid.appendChild(
-                criarKpiCard('Total Empresa PDF (Descontos)', 'Não localizado', 'Bloco Total Empresa não encontrado no PDF')
+                criarKpiCard('Folha Analítica — Quadro Total Empresa', 'Não localizado', 'Quadro Total Empresa não encontrado no PDF GPER106')
             );
         }
 
         kpisGrid.appendChild(
-            criarKpiCard('Rubricas de Consignado', String(res.resumoRubricas.length), 'Identificadas na coluna Descontos')
+            criarKpiCard('Rubricas de eConsignado', String(res.resumoRubricas.length), 'Identificadas na coluna Descontos da Folha')
         );
 
         kpisGrid.appendChild(
             criarKpiCard(
-                'Colaboradores Analisados',
+                'Colaboradores Analisados na Folha',
                 String(res.meta.totalColaboradoresAnalisados),
                 `${res.colaboradores.length} com desconto • ${Math.max(0, res.meta.totalColaboradoresAnalisados - res.colaboradores.length)} sem desconto`
             )
@@ -264,7 +321,7 @@ document.addEventListener('DOMContentLoaded', () => {
         // Rubricas
         tabelaRubricasBody.innerHTML = '';
         tabelaRubricasFoot.innerHTML = '';
-        rubricasResumoMeta.textContent = `${res.resumoRubricas.length} rubrica(s) • Total: R$ ${formatarMoeda(res.totalGeral)}`;
+        rubricasResumoMeta.textContent = `${pluralizar(res.resumoRubricas.length, 'rubrica', 'rubricas')} • Total: R$ ${formatarMoeda(res.totalGeral)}`;
 
         for (const r of res.resumoRubricas) {
             const tr = document.createElement('tr');
@@ -381,31 +438,34 @@ document.addEventListener('DOMContentLoaded', () => {
         kpisReFgts.innerHTML = '';
         kpisReFgts.appendChild(
             criarKpiCard(
-                'FGTS Total Geral (RE)',
+                'Sistema (RE) — FGTS Total Geral',
                 `R$ ${formatarMoeda(re.totalFgts)}`,
-                `${re.meta.qtdTotal} trabalhadores • Base: R$ ${formatarMoeda(re.totalBase)}`,
+                `${pluralizar(re.meta.qtdTotal, 'trabalhador', 'trabalhadores')} • Base: R$ ${formatarMoeda(re.totalBase)}`,
                 'var(--cor-destaque, #2563eb)'
             )
         );
         kpisReFgts.appendChild(
             criarKpiCard(
-                'FGTS dos Desligados',
+                'Sistema (RE) — FGTS dos Desligados',
                 `R$ ${formatarMoeda(re.desligadosFgts)}`,
-                `${re.desligados.length} desligado(s) • Base: R$ ${formatarMoeda(re.desligadosBase)}`,
+                `${pluralizar(re.desligados.length, 'desligado', 'desligados')} • Base: R$ ${formatarMoeda(re.desligadosBase)}`,
                 re.desligados.length > 0 ? 'var(--cor-text-danger, #b91c1c)' : 'var(--cor-text-success, #047857)'
             )
         );
         kpisReFgts.appendChild(
             criarKpiCard(
-                'FGTS Total sem Desligados',
+                'Sistema (RE) — FGTS Ativos (s/ Desligados)',
                 `R$ ${formatarMoeda(re.semDesligadosFgts)}`,
-                `${re.meta.qtdAtivos} ativo(s) • Base: R$ ${formatarMoeda(re.semDesligadosBase)}`,
+                `${pluralizar(re.meta.qtdAtivos, 'ativo', 'ativos')} • Base: R$ ${formatarMoeda(re.semDesligadosBase)}`,
                 'var(--cor-text-success, #047857)'
             )
         );
 
         tabelaDesligadosBody.innerHTML = '';
         tabelaDesligadosFoot.innerHTML = '';
+        if (summaryDesligadosRe) {
+            summaryDesligadosRe.textContent = `Trabalhadores Desligados Identificados no Sistema (RE) — ${pluralizar(re.desligados.length, 'trab.', 'trab.')} • R$ ${formatarMoeda(re.desligadosFgts)}`;
+        }
 
         if (re.desligados.length === 0) {
             tabelaDesligadosBody.innerHTML = '<tr><td colspan="8" style="text-align: center; color: var(--cor-texto-secundario, #64748b); padding: 16px;">Nenhum trabalhador desligado encontrado neste relatório.</td></tr>';
@@ -453,18 +513,18 @@ document.addEventListener('DOMContentLoaded', () => {
         kpisFgtsConsig.innerHTML = '';
         kpisFgtsConsig.appendChild(
             criarKpiCard(
-                'Total Consignado na Guia',
+                'FGTS Digital — Consignado na Guia',
                 `R$ ${formatarMoeda(fc.total)}`,
-                `${fc.meta.qtdTrabalhadoresCalculada} trabalhador(es) • ${fc.meta.qtdContratos} contrato(s)`,
+                `${pluralizar(fc.meta.qtdTrabalhadoresCalculada, 'trabalhador', 'trabalhadores')} • ${pluralizar(fc.meta.qtdContratos, 'contrato', 'contratos')}`,
                 'var(--cor-destaque, #2563eb)'
             )
         );
         if (fc.meta.totalGuiaCentavos > 0) {
             kpisFgtsConsig.appendChild(
                 criarKpiCard(
-                    'Total da Guia (FGTS + Consignado)',
+                    'FGTS Digital — Total Geral da Guia',
                     `R$ ${formatarMoeda(fc.meta.totalGuia)}`,
-                    `Vencimento: ${fc.meta.vencimento || '-'}`
+                    `FGTS + Consignado • Vencimento: ${fc.meta.vencimento || '-'}`
                 )
             );
         }
@@ -516,18 +576,21 @@ document.addEventListener('DOMContentLoaded', () => {
         kpisFgtsDigital.innerHTML = '';
         kpisFgtsDigital.appendChild(
             criarKpiCard(
-                'Total FGTS na Guia',
+                'FGTS Digital — Total FGTS na Guia',
                 `R$ ${formatarMoeda(fd.totalFgts)}`,
-                `${fd.meta.qtdTrabalhadoresCalculada} trabalhador(es) • Base: R$ ${formatarMoeda(fd.totalBase)}`,
+                `${pluralizar(fd.meta.qtdTrabalhadoresCalculada, 'trabalhador', 'trabalhadores')} • Base: R$ ${formatarMoeda(fd.totalBase)}`,
                 'var(--cor-destaque, #2563eb)'
             )
         );
         if (fd.meta.totalGuiaCentavos > 0) {
+            const detalheGuia = fd.meta.totalEncargosCentavos > 0
+                ? `Encargos (juros/multa): R$ ${formatarMoeda(fd.meta.totalEncargos)} • Parcela não-FGTS: R$ ${formatarMoeda(fd.meta.consignadoImplicito)}`
+                : `Parcela não-FGTS na guia (Total − FGTS): R$ ${formatarMoeda(fd.meta.consignadoImplicito)}`;
             kpisFgtsDigital.appendChild(
                 criarKpiCard(
-                    'Total da Guia (FGTS + Consignado)',
+                    'FGTS Digital — Total Geral da Guia',
                     `R$ ${formatarMoeda(fd.meta.totalGuia)}`,
-                    `Consignado implícito: R$ ${formatarMoeda(fd.meta.consignadoImplicito)}`
+                    detalheGuia
                 )
             );
         }
@@ -549,7 +612,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const trFoot = document.createElement('tr');
         trFoot.style.fontWeight = '700';
         trFoot.innerHTML = `
-            <td>TOTAL (${fd.estabelecimentos.length} estabelecimento(s))</td>
+            <td>TOTAL (${pluralizar(fd.estabelecimentos.length, 'estabelecimento', 'estabelecimentos')})</td>
             <td style="text-align: right;">${fd.meta.qtdTrabalhadoresCalculada}</td>
             <td style="text-align: right; font-variant-numeric: tabular-nums;">R$ ${formatarMoeda(fd.totalBase)}</td>
             <td style="text-align: right; font-variant-numeric: tabular-nums;">R$ ${formatarMoeda(fd.totalFgts)}</td>
@@ -569,17 +632,17 @@ document.addEventListener('DOMContentLoaded', () => {
 
         kpisCruzConsig.innerHTML = '';
         kpisCruzConsig.appendChild(
-            criarKpiCard('eConsignado na Folha', `R$ ${formatarMoeda(cruz.totalFolha)}`, 'Soma dos colaboradores na Folha Analítica', 'var(--cor-destaque, #2563eb)')
+            criarKpiCard('Sistema — Folha GPER106 (eConsignado)', `R$ ${formatarMoeda(cruz.totalFolha)}`, 'Soma dos colaboradores na Folha Analítica do Sistema', 'var(--cor-destaque, #2563eb)')
         );
         kpisCruzConsig.appendChild(
-            criarKpiCard('Consignado na Guia (FGTS Digital)', `R$ ${formatarMoeda(cruz.totalGuia)}`, 'Total Consignado no Detalhe da Guia')
+            criarKpiCard('FGTS Digital — Consignado na Guia', `R$ ${formatarMoeda(cruz.totalGuia)}`, 'Total Consignado no Detalhe da Guia do Portal')
         );
         const bateu = cruz.diferencaTotalCentavos === 0 && cruz.qtdDivergentes === 0 && cruz.qtdSoFolha === 0 && cruz.qtdSoGuia === 0;
         kpisCruzConsig.appendChild(
             criarKpiCard(
-                'Diferença (Folha − Guia)',
+                'Diferença (Sistema − FGTS Digital)',
                 `R$ ${formatarMoeda(cruz.diferencaTotal)}`,
-                `${cruz.qtdOk} OK • ${cruz.qtdDivergentes} divergente(s) • ${cruz.qtdSoFolha} só Folha • ${cruz.qtdSoGuia} só Guia`,
+                `${cruz.qtdOk} OK • ${pluralizar(cruz.qtdDivergentes, 'divergente', 'divergentes')} • ${cruz.qtdSoFolha} só Sistema • ${cruz.qtdSoGuia} só FGTS Digital`,
                 bateu ? 'var(--cor-text-success, #047857)' : 'var(--cor-text-danger, #b91c1c)'
             )
         );
@@ -598,8 +661,8 @@ document.addEventListener('DOMContentLoaded', () => {
         const labelStatus = {
             ok: { texto: '✓ Conferido', cor: 'var(--cor-text-success, #047857)' },
             divergente: { texto: '✗ Valor divergente', cor: 'var(--cor-text-danger, #b91c1c)' },
-            so_folha: { texto: '⚠ Só na Folha', cor: 'var(--cor-text-danger, #b91c1c)' },
-            so_guia: { texto: '⚠ Só no FGTS Digital', cor: 'var(--cor-text-danger, #b91c1c)' }
+            so_folha: { texto: '⚠ Só no Sistema (Folha)', cor: 'var(--cor-text-danger, #b91c1c)' },
+            so_guia: { texto: '⚠ Só no FGTS Digital (Guia)', cor: 'var(--cor-text-danger, #b91c1c)' }
         };
 
         let somaFolha = 0;
@@ -624,7 +687,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const trFoot = document.createElement('tr');
         trFoot.style.fontWeight = '700';
         trFoot.innerHTML = `
-            <td colspan="3">TOTAL (${filtrados.length} colaborador(es))</td>
+            <td colspan="3">TOTAL (${pluralizar(filtrados.length, 'colaborador', 'colaboradores')})</td>
             <td style="text-align: right; font-variant-numeric: tabular-nums;">R$ ${formatarMoeda(somaFolha / 100)}</td>
             <td style="text-align: right; font-variant-numeric: tabular-nums;">R$ ${formatarMoeda(somaGuia / 100)}</td>
             <td style="text-align: right; font-variant-numeric: tabular-nums;">R$ ${formatarMoeda((somaFolha - somaGuia) / 100)}</td>
@@ -645,25 +708,31 @@ document.addEventListener('DOMContentLoaded', () => {
 
         kpisCruzFgts.innerHTML = '';
         kpisCruzFgts.appendChild(
-            criarKpiCard('RE sem Desligados', `R$ ${formatarMoeda(cruz.reSemDesligadosFgts)}`, `${cruz.desligadosQtd} desligado(s) abatido(s): R$ ${formatarMoeda(cruz.desligadosFgts)}`, 'var(--cor-destaque, #2563eb)')
-        );
-        kpisCruzFgts.appendChild(
-            criarKpiCard('FGTS Digital (Guia)', `R$ ${formatarMoeda(cruz.fgtsDigitalFgts)}`, `Base: R$ ${formatarMoeda(cruz.fgtsDigitalBase)}`)
-        );
-        kpisCruzFgts.appendChild(
             criarKpiCard(
-                'Faltantes no FGTS Digital',
-                `${cruz.faltantesNoFgtsDigital.length} trab. (R$ ${formatarMoeda(cruz.faltantesFgts)})`,
-                `Base faltante: R$ ${formatarMoeda(cruz.faltantesBase)}`,
-                cruz.faltantesNoFgtsDigital.length > 0 ? 'var(--cor-text-danger, #b91c1c)' : 'var(--cor-text-success, #047857)'
+                'Sistema (RE) sem Desligados',
+                `R$ ${formatarMoeda(cruz.reSemDesligadosFgts)}`,
+                `${pluralizar(cruz.desligadosQtd, 'desligado abatido', 'desligados abatidos')}: R$ ${formatarMoeda(cruz.desligadosFgts)}`,
+                'var(--cor-destaque, #2563eb)'
             )
         );
         kpisCruzFgts.appendChild(
+            criarKpiCard('FGTS Digital — Guia FGTS', `R$ ${formatarMoeda(cruz.fgtsDigitalFgts)}`, `Base no Portal: R$ ${formatarMoeda(cruz.fgtsDigitalBase)}`)
+        );
+        kpisCruzFgts.appendChild(
             criarKpiCard(
-                'Dif. Residual (Arredondamento)',
+                'Ativos no Sistema Ausentes na Guia',
+                `${cruz.faltantesNoFgtsDigital.length} trab. (R$ ${formatarMoeda(cruz.faltantesFgts)})`,
+                `Base ausente no Sistema: R$ ${formatarMoeda(cruz.faltantesBase)}`,
+                cruz.faltantesNoFgtsDigital.length > 0 ? 'var(--cor-text-danger, #b91c1c)' : 'var(--cor-text-success, #047857)'
+            )
+        );
+        const residualOk = Math.abs(cruz.difArredondamentoCentavos) <= 5 * Math.max(1, (cruz.porEstabelecimento || []).length);
+        kpisCruzFgts.appendChild(
+            criarKpiCard(
+                'Diferença Residual (Sistema − Guia)',
                 `R$ ${formatarMoeda(cruz.difArredondamento)}`,
-                'Diferença de centavos após abater desligados e faltantes',
-                'var(--cor-text-success, #047857)'
+                'Após abater desligados, ausentes e sobras na guia (arredondamento ou divergência de cálculo)',
+                residualOk ? 'var(--cor-text-success, #047857)' : 'var(--cor-text-danger, #b91c1c)'
             )
         );
 
@@ -686,14 +755,103 @@ document.addEventListener('DOMContentLoaded', () => {
             const trFoot = document.createElement('tr');
             trFoot.style.fontWeight = '700';
             trFoot.innerHTML = `
-                <td colspan="4">TOTAL FALTANTES (${cruz.faltantesNoFgtsDigital.length})</td>
+                <td colspan="4">TOTAL AUSENTES NA GUIA (${cruz.faltantesNoFgtsDigital.length})</td>
                 <td style="text-align: right; font-variant-numeric: tabular-nums;">R$ ${formatarMoeda(cruz.faltantesBase)}</td>
                 <td style="text-align: right; font-variant-numeric: tabular-nums;">R$ ${formatarMoeda(cruz.faltantesFgts)}</td>
             `;
             tabelaFaltantesFoot.appendChild(trFoot);
+            if (summaryFaltantesFgts) {
+                summaryFaltantesFgts.textContent = `Colaboradores Ativos no Sistema (RE) Ausentes no FGTS Digital (${cruz.faltantesNoFgtsDigital.length} trab. • R$ ${formatarMoeda(cruz.faltantesFgts)})`;
+            }
+            if (detalhesFaltantesFgts) {
+                detalhesFaltantesFgts.open = false;
+            }
             blocoFaltantesFgts.style.display = 'block';
         } else {
             blocoFaltantesFgts.style.display = 'none';
+        }
+
+        // Tabela Sobrando no FGTS Digital (PC2)
+        if (tabelaSobrandoBody && tabelaSobrandoFoot && blocoSobrandoFgts) {
+            tabelaSobrandoBody.innerHTML = '';
+            tabelaSobrandoFoot.innerHTML = '';
+            const sobras = cruz.sobrandoNoFgtsDigital || [];
+            if (sobras.length > 0) {
+                for (const s of sobras) {
+                    const tr = document.createElement('tr');
+                    tr.innerHTML = `
+                        <td>${s.estabelecimento || '-'}</td>
+                        <td><strong>${s.nome}</strong></td>
+                        <td>${s.cpf}</td>
+                        <td>${s.matricula || '-'}</td>
+                        <td style="text-align: right; font-variant-numeric: tabular-nums;">${formatarMoeda(s.base)}</td>
+                        <td style="text-align: right; font-weight: 700; font-variant-numeric: tabular-nums;">${formatarMoeda(s.fgts)}</td>
+                    `;
+                    tabelaSobrandoBody.appendChild(tr);
+                }
+                const trFoot = document.createElement('tr');
+                trFoot.style.fontWeight = '700';
+                trFoot.innerHTML = `
+                    <td colspan="4">TOTAL SÓ NO FGTS DIGITAL (${sobras.length})</td>
+                    <td style="text-align: right; font-variant-numeric: tabular-nums;">R$ ${formatarMoeda(cruz.sobrandoBase)}</td>
+                    <td style="text-align: right; font-variant-numeric: tabular-nums;">R$ ${formatarMoeda(cruz.sobrandoFgts)}</td>
+                `;
+                tabelaSobrandoFoot.appendChild(trFoot);
+                if (summarySobrandoFgts) {
+                    summarySobrandoFgts.textContent = `Colaboradores no FGTS Digital Ausentes nos Ativos do Sistema (RE) (${sobras.length} trab. • R$ ${formatarMoeda(cruz.sobrandoFgts)})`;
+                }
+                if (detalhesSobrandoFgts) detalhesSobrandoFgts.open = false;
+                blocoSobrandoFgts.style.display = 'block';
+            } else {
+                blocoSobrandoFgts.style.display = 'none';
+            }
+        }
+
+        // Tabela Divergências de Base ou FGTS (PC2)
+        if (tabelaDivergentesBody && tabelaDivergentesFoot && blocoDivergentesFgts) {
+            tabelaDivergentesBody.innerHTML = '';
+            tabelaDivergentesFoot.innerHTML = '';
+            const divs = cruz.divergentesValor || [];
+            if (divs.length > 0) {
+                let somaBaseRe = 0;
+                let somaBaseGuia = 0;
+                let somaFgtsRe = 0;
+                let somaFgtsGuia = 0;
+                for (const d of divs) {
+                    somaBaseRe += d.baseReCentavos || 0;
+                    somaBaseGuia += d.baseGuiaCentavos || 0;
+                    somaFgtsRe += d.fgtsReCentavos || 0;
+                    somaFgtsGuia += d.fgtsGuiaCentavos || 0;
+                    const tr = document.createElement('tr');
+                    tr.innerHTML = `
+                        <td>${d.filial || '-'}</td>
+                        <td><strong>${d.nome}</strong></td>
+                        <td>${d.cpf}</td>
+                        <td style="text-align: right; font-variant-numeric: tabular-nums;">${formatarMoeda(d.baseRe)}</td>
+                        <td style="text-align: right; font-variant-numeric: tabular-nums;">${formatarMoeda(d.baseGuia)}</td>
+                        <td style="text-align: right; font-variant-numeric: tabular-nums;">${formatarMoeda(d.fgtsRe)}</td>
+                        <td style="text-align: right; font-weight: 700; font-variant-numeric: tabular-nums;">${formatarMoeda(d.fgtsGuia)}</td>
+                    `;
+                    tabelaDivergentesBody.appendChild(tr);
+                }
+                const trFoot = document.createElement('tr');
+                trFoot.style.fontWeight = '700';
+                trFoot.innerHTML = `
+                    <td colspan="3">TOTAL DIVERGENTES (${divs.length})</td>
+                    <td style="text-align: right; font-variant-numeric: tabular-nums;">R$ ${formatarMoeda(somaBaseRe / 100)}</td>
+                    <td style="text-align: right; font-variant-numeric: tabular-nums;">R$ ${formatarMoeda(somaBaseGuia / 100)}</td>
+                    <td style="text-align: right; font-variant-numeric: tabular-nums;">R$ ${formatarMoeda(somaFgtsRe / 100)}</td>
+                    <td style="text-align: right; font-variant-numeric: tabular-nums;">R$ ${formatarMoeda(somaFgtsGuia / 100)}</td>
+                `;
+                tabelaDivergentesFoot.appendChild(trFoot);
+                if (summaryDivergentesFgts) {
+                    summaryDivergentesFgts.textContent = `Divergências de Base ou FGTS entre Sistema (RE) e FGTS Digital (${divs.length} trab.)`;
+                }
+                if (detalhesDivergentesFgts) detalhesDivergentesFgts.open = false;
+                blocoDivergentesFgts.style.display = 'block';
+            } else {
+                blocoDivergentesFgts.style.display = 'none';
+            }
         }
 
         // Tabela Conciliação por Estabelecimento
@@ -715,6 +873,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 <td style="text-align: right;">${e.qtdAtivosRe}</td>
                 <td style="text-align: right;">${e.qtdDesligadosRe}</td>
                 <td style="text-align: right;">${e.qtdFaltantes}</td>
+                <td style="text-align: right;">${e.qtdSobras || 0}</td>
                 <td style="text-align: right; font-variant-numeric: tabular-nums;">${formatarMoeda(e.baseReAjustada)}</td>
                 <td style="text-align: right; font-variant-numeric: tabular-nums;">${formatarMoeda(e.fgtsReAjustado)}</td>
                 <td style="text-align: right; font-variant-numeric: tabular-nums;">${formatarMoeda(e.fgtsDigital)}</td>
@@ -726,7 +885,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const trEstFoot = document.createElement('tr');
         trEstFoot.style.fontWeight = '700';
         trEstFoot.innerHTML = `
-            <td colspan="6">TOTAL CONCILIADO</td>
+            <td colspan="7">TOTAL CONCILIADO</td>
             <td style="text-align: right; font-variant-numeric: tabular-nums;">R$ ${formatarMoeda(totReAj / 100)}</td>
             <td style="text-align: right; font-variant-numeric: tabular-nums;">R$ ${formatarMoeda(totDig / 100)}</td>
             <td style="text-align: right; font-variant-numeric: tabular-nums;">R$ ${formatarMoeda(totDif / 100)}</td>
@@ -734,6 +893,16 @@ document.addEventListener('DOMContentLoaded', () => {
         tabelaConciliacaoEstabFoot.appendChild(trEstFoot);
 
         cruzFgtsSection.style.display = 'block';
+    }
+
+    function atualizarVisibilidadeMacroBlocos() {
+        const temCruzamento = Boolean(estado.cruzamentos.consignadoFolhaVsGuia || estado.cruzamentos.reVsFgtsDigital);
+        const temSistema = Boolean(estado.reFgts || estado.folha);
+        const temFgtsDigital = Boolean(estado.fgtsDigital || estado.fgtsConsignado);
+
+        if (blocoMacroCruzamentos) blocoMacroCruzamentos.style.display = temCruzamento ? 'block' : 'none';
+        if (blocoMacroSistema) blocoMacroSistema.style.display = temSistema ? 'block' : 'none';
+        if (blocoMacroFgtsDigital) blocoMacroFgtsDigital.style.display = temFgtsDigital ? 'block' : 'none';
     }
 
     function recalcularERenderizar() {
@@ -751,23 +920,22 @@ document.addEventListener('DOMContentLoaded', () => {
         renderizarFgtsConsignado();
         renderizarFgtsDigital();
         renderizarFolhaAnalitica();
+        atualizarVisibilidadeMacroBlocos();
     }
 
     function limparSlot(slot) {
         estado[slot] = null;
-        const input = document.getElementById(`file-input-${slot}`);
-        if (input) input.value = '';
-        atualizarStatusSlot(slot, 'Nenhum arquivo carregado', false, false);
+        atualizarStatusSlot(slot, 'Aguardando (opcional)', false, false);
         recalcularERenderizar();
     }
 
     function limparTudo() {
         for (const s of SLOTS) {
             estado[s] = null;
-            const input = document.getElementById(`file-input-${s}`);
-            if (input) input.value = '';
-            atualizarStatusSlot(s, 'Nenhum arquivo carregado', false, false);
+            atualizarStatusSlot(s, 'Aguardando (opcional)', false, false);
         }
+        if (fileInputLote) fileInputLote.value = '';
+        if (listaArquivosStatus) listaArquivosStatus.innerHTML = '';
         if (filtroColaborador) filtroColaborador.value = '';
         if (filtroRubrica) filtroRubrica.value = '';
         if (buscaCruzConsig) buscaCruzConsig.value = '';
@@ -776,23 +944,23 @@ document.addEventListener('DOMContentLoaded', () => {
         recalcularERenderizar();
     }
 
-    async function processarArquivoSlot(slotSolicitado, file) {
-        if (!file) return;
+    async function processarArquivoSlot(file, liStatus) {
+        if (!file) return false;
         if (!file.name.toLowerCase().endsWith('.pdf')) {
-            notificar('Selecione um arquivo .pdf válido.', 'error');
-            return;
+            if (liStatus) liStatus.textContent = `${file.name} — falha (apenas PDF)`;
+            notificar(`Arquivo "${file.name}" ignorado: selecione apenas PDFs.`, 'error');
+            return false;
         }
-
-        atualizarStatusSlot(slotSolicitado, 'Processando PDF...', false, false);
 
         try {
             const paginas = await extrairPaginasPdfComCoordenadas(file);
             const tipoDetectado = window.TotvsFgtsParser.detectarTipoRelatorio(paginas);
-            const slotReal = TIPO_PARA_SLOT[tipoDetectado] || slotSolicitado;
+            const slotReal = TIPO_PARA_SLOT[tipoDetectado];
 
-            if (tipoDetectado !== 'desconhecido' && slotReal !== slotSolicitado) {
-                atualizarStatusSlot(slotSolicitado, estado[slotSolicitado] ? statusAtualTexto(slotSolicitado) : 'Nenhum arquivo carregado', Boolean(estado[slotSolicitado]), false);
-                notificar(`Arquivo identificado como "${NOME_SLOT[slotReal]}" e carregado automaticamente no painel correspondente.`, 'info');
+            if (!slotReal) {
+                if (liStatus) liStatus.textContent = `${file.name} — falha (layout não reconhecido)`;
+                notificar(`Não foi possível reconhecer o tipo do PDF "${file.name}".`, 'error');
+                return false;
             }
 
             if (slotReal === 'folha') {
@@ -813,84 +981,122 @@ document.addEventListener('DOMContentLoaded', () => {
                 atualizarStatusSlot('reFgts', `✓ ${res.meta.qtdTotal} trab. (${res.desligados.length} deslig.) • R$ ${formatarMoeda(res.totalFgts)}`, true, false);
             }
 
+            if (liStatus) liStatus.textContent = `${file.name} — concluído com sucesso`;
             recalcularERenderizar();
             notificar(`${NOME_SLOT[slotReal]} processado com sucesso!`, 'success');
+            return true;
         } catch (err) {
             console.error(err);
-            atualizarStatusSlot(slotSolicitado, `✗ ${err.message || 'Erro ao processar PDF'}`, false, true);
-            notificar(err.message || 'Erro ao ler o PDF.', 'error');
+            if (liStatus) liStatus.textContent = `${file.name} — erro`;
+            notificar(`Erro ao ler "${file.name}": ${err.message || 'falha ao processar PDF'}`, 'error');
+            return false;
         }
     }
 
-    function statusAtualTexto(slot) {
-        const el = document.getElementById(`status-slot-${slot}`);
-        return el ? el.textContent : 'Nenhum arquivo carregado';
+    async function processarLoteArquivos(files) {
+        const lista = Array.from(files || []).filter(Boolean);
+        if (lista.length === 0) return;
+
+        if (listaArquivosStatus) {
+            listaArquivosStatus.innerHTML = '';
+        }
+
+        const itensLi = lista.map((file) => {
+            const li = document.createElement('li');
+            li.textContent = `${file.name} — processando...`;
+            if (listaArquivosStatus) listaArquivosStatus.appendChild(li);
+            return li;
+        });
+
+        let houveErro = false;
+        for (let i = 0; i < lista.length; i++) {
+            const ok = await processarArquivoSlot(lista[i], itensLi[i]);
+            if (!ok) houveErro = true;
+        }
+
+        if (fileInputLote) {
+            document.dispatchEvent(new CustomEvent('uploader:complete', {
+                detail: { input: fileInputLote, error: houveErro }
+            }));
+            setTimeout(() => {
+                fileInputLote.value = '';
+            }, 0);
+        }
     }
 
-    // Bind dos 4 slots (input + drag-and-drop)
+    document.addEventListener('change', (e) => {
+        if (e.target && e.target.id === 'file-input-lote') {
+            if (e.target.files && e.target.files.length > 0) {
+                processarLoteArquivos(e.target.files);
+            }
+        }
+    });
+
+    // Bind dos botões Limpar individuais de cada card de status
     for (const slot of SLOTS) {
-        const input = document.getElementById(`file-input-${slot}`);
-        const card = document.getElementById(`slot-${slot}`);
         const btnClear = document.querySelector(`.btn-limpar-slot[data-slot="${slot}"]`);
-
-        if (input) {
-            input.addEventListener('change', (e) => {
-                const file = e.target.files && e.target.files[0];
-                if (file) processarArquivoSlot(slot, file);
-            });
-        }
-
         if (btnClear) {
             btnClear.addEventListener('click', () => limparSlot(slot));
-        }
-
-        if (card) {
-            card.addEventListener('dragover', (e) => {
-                e.preventDefault();
-                card.style.backgroundColor = 'var(--cor-hover-item, #f1f5f9)';
-            });
-            card.addEventListener('dragleave', () => {
-                card.style.backgroundColor = 'var(--cor-card-subtle-bg, #f8fafc)';
-            });
-            card.addEventListener('drop', (e) => {
-                e.preventDefault();
-                card.style.backgroundColor = 'var(--cor-card-subtle-bg, #f8fafc)';
-                const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
-                if (file) processarArquivoSlot(slot, file);
-            });
         }
     }
 
     if (btnLimparTudo) btnLimparTudo.addEventListener('click', limparTudo);
-    if (filtroColaborador) filtroColaborador.addEventListener('input', renderizarColaboradoresFolha);
-    if (filtroRubrica) filtroRubrica.addEventListener('change', renderizarColaboradoresFolha);
-    if (filtroCruzConsig) filtroCruzConsig.addEventListener('change', renderizarCruzamentoConsignado);
-    if (buscaCruzConsig) buscaCruzConsig.addEventListener('input', renderizarCruzamentoConsignado);
-    if (buscaFgtsConsig) buscaFgtsConsig.addEventListener('input', renderizarFgtsConsignado);
+    if (filtroColaborador) filtroColaborador.addEventListener('input', () => {
+        if (detalhesColaboradoresFolha && filtroColaborador.value.trim()) detalhesColaboradoresFolha.open = true;
+        renderizarColaboradoresFolha();
+    });
+    if (filtroRubrica) filtroRubrica.addEventListener('change', () => {
+        if (detalhesColaboradoresFolha && filtroRubrica.value) detalhesColaboradoresFolha.open = true;
+        renderizarColaboradoresFolha();
+    });
+    if (filtroCruzConsig) filtroCruzConsig.addEventListener('change', () => {
+        if (detalhesCruzConsig && filtroCruzConsig.value) detalhesCruzConsig.open = true;
+        renderizarCruzamentoConsignado();
+    });
+    if (buscaCruzConsig) buscaCruzConsig.addEventListener('input', () => {
+        if (detalhesCruzConsig && buscaCruzConsig.value.trim()) detalhesCruzConsig.open = true;
+        renderizarCruzamentoConsignado();
+    });
+    if (buscaFgtsConsig) buscaFgtsConsig.addEventListener('input', () => {
+        if (detalhesFgtsConsig && buscaFgtsConsig.value.trim()) detalhesFgtsConsig.open = true;
+        renderizarFgtsConsignado();
+    });
 
     if (btnCopiarResumo) {
         btnCopiarResumo.addEventListener('click', async () => {
-            const linhas = ['Resumo — Análise de Consignado e FGTS'];
-            if (estado.folha) {
-                linhas.push(`• Folha Analítica (eConsignado): R$ ${formatarMoeda(estado.folha.totalGeral)} (${estado.folha.colaboradores.length} colab.)`);
+            const linhas = ['Resumo — Análise de FGTS e Consignado (Sistema TOTVS Protheus × Portal FGTS Digital)'];
+
+            if (estado.cruzamentos.consignadoFolhaVsGuia || estado.cruzamentos.reVsFgtsDigital) {
+                linhas.push('', '[CRUZAMENTOS — SISTEMA × FGTS DIGITAL]');
+                if (estado.cruzamentos.consignadoFolhaVsGuia) {
+                    const c = estado.cruzamentos.consignadoFolhaVsGuia;
+                    linhas.push(`• Consignado (Folha Sistema − Guia FGTS Digital): R$ ${formatarMoeda(c.diferencaTotal)} (${c.qtdOk} OK, ${c.qtdDivergentes} diverg., ${c.qtdSoFolha} só Sistema, ${c.qtdSoGuia} só FGTS Digital)`);
+                }
+                if (estado.cruzamentos.reVsFgtsDigital) {
+                    const rf = estado.cruzamentos.reVsFgtsDigital;
+                    linhas.push(`• FGTS (Sistema RE s/ Deslig. − Guia FGTS Digital): Ausentes na Guia ${rf.faltantesNoFgtsDigital.length} trab. (R$ ${formatarMoeda(rf.faltantesFgts)}) | Só na Guia ${rf.sobrandoNoFgtsDigital.length} trab. (R$ ${formatarMoeda(rf.sobrandoFgts)}) | Dif. Residual: R$ ${formatarMoeda(rf.difArredondamento)}`);
+                }
             }
-            if (estado.fgtsConsignado) {
-                linhas.push(`• FGTS Digital (Consignado): R$ ${formatarMoeda(estado.fgtsConsignado.total)} (${estado.fgtsConsignado.meta.qtdTrabalhadoresCalculada} trab.)`);
+
+            if (estado.folha || estado.reFgts) {
+                linhas.push('', '[SISTEMA — TOTVS PROTHEUS]');
+                if (estado.folha) {
+                    linhas.push(`• Folha Analítica (GPER106 — eConsignado): R$ ${formatarMoeda(estado.folha.totalGeral)} (${pluralizar(estado.folha.colaboradores.length, 'colab.', 'colab.')})`);
+                }
+                if (estado.reFgts) {
+                    const r = estado.reFgts;
+                    linhas.push(`• Conferência de FGTS (RE): Total R$ ${formatarMoeda(r.totalFgts)} | Desligados (${r.desligados.length}): R$ ${formatarMoeda(r.desligadosFgts)} | Ativos s/ Desligados: R$ ${formatarMoeda(r.semDesligadosFgts)}`);
+                }
             }
-            if (estado.cruzamentos.consignadoFolhaVsGuia) {
-                const c = estado.cruzamentos.consignadoFolhaVsGuia;
-                linhas.push(`  -> Diferença Consignado (Folha - Guia): R$ ${formatarMoeda(c.diferencaTotal)} (${c.qtdDivergentes} diverg., ${c.qtdSoFolha} só Folha, ${c.qtdSoGuia} só Guia)`);
-            }
-            if (estado.reFgts) {
-                const r = estado.reFgts;
-                linhas.push(`• RE do FGTS: Total R$ ${formatarMoeda(r.totalFgts)} | Desligados (${r.desligados.length}): R$ ${formatarMoeda(r.desligadosFgts)} | Sem Desligados: R$ ${formatarMoeda(r.semDesligadosFgts)}`);
-            }
-            if (estado.fgtsDigital) {
-                linhas.push(`• FGTS Digital (FGTS): R$ ${formatarMoeda(estado.fgtsDigital.totalFgts)} (Base: R$ ${formatarMoeda(estado.fgtsDigital.totalBase)})`);
-            }
-            if (estado.cruzamentos.reVsFgtsDigital) {
-                const rf = estado.cruzamentos.reVsFgtsDigital;
-                linhas.push(`  -> Faltantes no FGTS Digital: ${rf.faltantesNoFgtsDigital.length} trab. (FGTS: R$ ${formatarMoeda(rf.faltantesFgts)}) | Dif. Arredondamento: R$ ${formatarMoeda(rf.difArredondamento)}`);
+
+            if (estado.fgtsDigital || estado.fgtsConsignado) {
+                linhas.push('', '[PORTAL FGTS DIGITAL — GOV.BR]');
+                if (estado.fgtsDigital) {
+                    linhas.push(`• Detalhe da Guia (FGTS): R$ ${formatarMoeda(estado.fgtsDigital.totalFgts)} (Base: R$ ${formatarMoeda(estado.fgtsDigital.totalBase)})`);
+                }
+                if (estado.fgtsConsignado) {
+                    linhas.push(`• Detalhe da Guia (Consignado): R$ ${formatarMoeda(estado.fgtsConsignado.total)} (${pluralizar(estado.fgtsConsignado.meta.qtdTrabalhadoresCalculada, 'trab.', 'trab.')})`);
+                }
             }
 
             try {
@@ -923,4 +1129,10 @@ document.addEventListener('DOMContentLoaded', () => {
             }
         });
     }
-});
+}
+
+if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', iniciarAnaliseConsignadoFgts);
+} else {
+    iniciarAnaliseConsignadoFgts();
+}

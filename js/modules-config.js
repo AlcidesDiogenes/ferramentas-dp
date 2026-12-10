@@ -51,6 +51,13 @@ window.MODULES_CONFIG = [
         roleRequired: "public"
     },
     {
+        id: "totvs-conferencia-folha",
+        title: "Conferência de Folha TOTVS",
+        path: "conferencia-folha.html",
+        accessible: true,
+        roleRequired: "public"
+    },
+    {
         id: "analise-fiscal",
         title: "Análise de Situação Fiscal",
         path: "pages/analise-fiscal.html",
