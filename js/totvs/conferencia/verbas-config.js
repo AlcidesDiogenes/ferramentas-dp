@@ -68,6 +68,31 @@ export const VERBAS_PADRAO = [
         codigos: ['946'],
         padroes: [/DESC\.?\s*ANT\.?\s*13/i, /ADIANT.*13/i]
     },
+    // Verbas da 1ª Parcela do 13º Salário
+    {
+        id: 'parcela_1_13',
+        nome: '1ª Parcela 13º Salário',
+        tipo: 'provento',
+        codigos: ['263'],
+        padroes: [/1A\s*P\.?\s*13\s*SAL/i, /1A\s*PARC.*13/i],
+        excluirPadroes: [/MAT/i]
+    },
+    {
+        id: 'media_1_13_valor',
+        nome: 'Média 1ª Parcela 13º (Valor)',
+        tipo: 'provento',
+        codigos: ['266'],
+        padroes: [/MED\.?\s*1A\.?\s*P\.?\s*13.*VL/i, /MED\.?\s*1A\.?\s*P\.?\s*13/i],
+        excluirPadroes: [/MAT/i, /HR/i]
+    },
+    {
+        id: 'media_1_13_horas',
+        nome: 'Média 1ª Parcela 13º (Horas)',
+        tipo: 'provento',
+        codigos: ['268'],
+        padroes: [/MED\.?\s*1A\.?\s*P\.?\s*13.*HR/i],
+        excluirPadroes: [/MAT/i]
+    },
     // Verbas da Folha Mensal
     {
         id: 'salario_mensal',

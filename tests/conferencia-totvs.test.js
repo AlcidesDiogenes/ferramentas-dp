@@ -7,6 +7,7 @@ import { parseGper080 } from '../js/totvs/conferencia/modelos/gper080-medias-par
 import { auditarGper106, detectarParametrosEncargos } from '../js/totvs/conferencia/modelos/gper106-13-2p-auditor.js';
 import { auditarGper106Mensal, detectarParametrosEncargosPorFilial } from '../js/totvs/conferencia/modelos/gper106-mensal-auditor.js';
 import { auditarGper106Adiantamento } from '../js/totvs/conferencia/modelos/gper106-adiantamento-auditor.js';
+import { auditarGper106PrimeiraParcela } from '../js/totvs/conferencia/modelos/gper106-13-1p-auditor.js';
 import { obterDefinicoesVerbas, classificarVerba } from '../js/totvs/conferencia/verbas-config.js';
 
 const AMOSTRA_GPER106 = `
@@ -541,5 +542,93 @@ describe('Conferência TOTVS — Auditor Adiantamento Salarial (SIGA/GPER106)', 
         assert.equal(res.colaboradores[0].totalProventos, 1136.99);
         assert.equal(res.colaboradores[0].totalDescontos, 0);
         assert.equal(res.colaboradores[0].liquido, 1136.99);
+    });
+});
+
+describe('Conferência TOTVS — Auditor 1ª Parcela 13º (SIGA/GPER106)', () => {
+    it('audita 1ª parcela integral (6,00), admissão no ano (4,50), médias GPER080 e FGTS D31/D32', () => {
+        const texto1p = [
+            'SIGA/GPER106/v.12 1a. Parcela do 13o. Salário - Periodo : 01/11/2026 A 30/11/2026 - Analítico - Nome Dt.Ref: 16/11/2026',
+            'Grupo de Empresa: GBASTOS DISTRIB / Filial: MATRIZ',
+            'Periodo:202611 Pagamento:01 Dt.Período:01/11/2026-30/11/2026 Dt.Pagto:23/11/2026',
+            'Filial 01 Nome JEFERSON TEIXEIRA DA SILVA Matricula 000010',
+            'Funcao 0168 Descricao VENDEDOR III',
+            'Data Admis. 05/11/2018 Cat. Func. M Sal.: 2.691,31',
+            'Perc.Adto.: 050',
+            'Sit. Folha NORMAL',
+            '263 1A P.13 SALA 6,00 1.345,66 | D31 BASE FGTS 13 S 4.763,11',
+            '266 MED.1A.P.13 6,00 3.252,62 | D32 FGTS 13 SALARI 381,04',
+            '268 MED.1A.P.13 6,00 164,83 | J65 LIQ.1A PARC.13 4.763,11',
+            'Totais Funcionário 01000010',
+            '18,00 4.763,11 0,00 0,00 LIQUIDO: 4.763,11',
+            'Filial 01 Nome LUANA FERNANDES DE AGUIAR Matricula 000056',
+            'Funcao 111 Descricao GERENTE FINANCEIRO',
+            'Data Admis. 13/04/2026 Cat. Func. M Sal.: 4.000,00',
+            'Perc.Adto.: 050',
+            'Sit. Folha NORMAL',
+            '263 1A P.13 SALA 4,50 1.500,00 | D31 BASE FGTS 13 S 1.500,00',
+            'D32 FGTS 13 SALARI 120,00',
+            'J65 LIQ.1A PARC.13 1.500,00',
+            'Totais Funcionário 01000056',
+            '4,50 1.500,00 0,00 0,00 LIQUIDO: 1.500,00',
+            'Total Empresa:',
+            '22,50 6.263,11 0,00 0,00 LIQUIDO: 6.263,11'
+        ].join('\n');
+
+        const parsed = parseGper106(texto1p);
+        const dadosMedias = {
+            porMatricula: {
+                '000010': {
+                    matricula: '000010',
+                    totais: { outrosPgto: 6505.23, hExtPgto: 329.66, mediaPgtoGeral: 6834.89 }
+                }
+            },
+            colaboradores: []
+        };
+
+        const res = auditarGper106PrimeiraParcela(parsed, dadosMedias);
+        assert.equal(res.kpis.totalColaboradores, 2);
+        assert.equal(res.kpis.aprovados, 2);
+        assert.equal(res.kpis.comErros, 0);
+        assert.equal(res.batimentoEmpresa.ok, true);
+
+        const jef = res.colaboradores.find(c => c.matricula === '000010');
+        assert.equal(jef.statusGeral, 'ok');
+        assert.equal(jef.avosCalculados, 12);
+        assert.equal(jef.avosFolha, 6);
+        assert.equal(jef.fgts, 381.04);
+
+        const luana = res.colaboradores.find(c => c.matricula === '000056');
+        assert.equal(luana.statusGeral, 'ok');
+        assert.equal(luana.avosCalculados, 9);
+        assert.equal(luana.avosFolha, 4.5);
+    });
+
+    it('emite alerta quando há desconto na 1ª parcela do 13º', () => {
+        const dados = {
+            meta: { dtRef: '16/11/2026' },
+            colaboradores: [
+                {
+                    filial: '01',
+                    matricula: '000999',
+                    nome: 'COLABORADOR TESTE',
+                    dataAdmissao: '01/01/2020',
+                    catFunc: 'M',
+                    sitFolha: 'NORMAL',
+                    salario: 2400,
+                    percAdto: 50,
+                    proventos: [{ codigo: '263', descricao: '1A P.13 SALA', ref: 6, valor: 1200 }],
+                    descontos: [{ codigo: '706', descricao: 'INSS 13 SAL', ref: 0, valor: 90 }],
+                    basesMap: { D31: 1200, D32: 96, J65: 1110 },
+                    totaisInformados: { totalProventos: 1200, totalDescontos: 90, liquido: 1110 }
+                }
+            ],
+            totalEmpresa: { totalProventos: 1200, totalDescontos: 90, liquido: 1110 }
+        };
+
+        const res = auditarGper106PrimeiraParcela(dados);
+        assert.equal(res.kpis.comErros, 0);
+        assert.equal(res.kpis.comAlertas, 1);
+        assert.ok(res.colaboradores[0].checks.some(ck => ck.id === 'sem_inss_irrf_1p' && ck.status === 'alerta'));
     });
 });
