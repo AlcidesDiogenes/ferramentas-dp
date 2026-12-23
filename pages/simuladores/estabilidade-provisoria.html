@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Multa de Estabilidade Provisória - Ferramentas DP</title>
+
+    <link rel="stylesheet" href="../../css/style.css">
+
+    <script>if(localStorage.getItem("menuRetraido") === "true") document.documentElement.classList.add("menu-fechado");</script>
+    <script src="../../js/head-manager.js"></script>
+</head>
+
+<body class="preload">
+    <div id="sidebar-placeholder"></div>
+
+    <main class="main-content">
+        <header class="page-header page-header-simulador">
+            <div class="page-header-title-row">
+                <span class="header-icon-badge" aria-hidden="true">
+                    <svg class="lucide lucide-shield-alert" xmlns="http://www.w3.org/2000/svg" width="1.2em" height="1.2em" style="vertical-align: middle;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" />
+                        <path d="M12 8v4" />
+                        <path d="M12 16h.01" />
+                    </svg>
+                </span>
+                <div>
+                    <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                        <h1 style="margin: 0; font-size: 1.5rem;">Multa de Estabilidade Provisória</h1>
+                        <span class="status-badge status-badge-beta">Beta</span>
+                    </div>
+                    <p class="page-header-subtitle">Cálculo da indenização substitutiva (salários, 13º, férias + 1/3, FGTS 8% e multa de 40%) na dispensa sem justa causa durante garantia de emprego — Súmulas 348 e 396 do TST</p>
+                </div>
+            </div>
+            <div class="page-header-actions" style="margin-top: 12px; display: flex; gap: 10px; flex-wrap: wrap;">
+                <a href="rescisao.html" class="btn-action btn-secondary" style="text-decoration: none; padding: 8px 16px; font-size: 0.9rem;">
+                    Ir para Simulador de Rescisão (TRCT)
+                </a>
+                <button type="button" id="btn-carregar-exemplo" class="btn-action btn-secondary" style="padding: 8px 16px; font-size: 0.9rem;">
+                    Carregar Exemplo Base
+                </button>
+            </div>
+        </header>
+
+        <section class="module-card module-card-simulador" aria-labelledby="titulo-form-estabilidade">
+            <h2 id="titulo-form-estabilidade" style="margin: 0 0 16px 0; font-size: 1.15rem; color: var(--cor-texto-principal, #1e293b);">Parâmetros de Cálculo</h2>
+
+            <form id="form-estabilidade" class="simulator-form" aria-labelledby="titulo-form-estabilidade" novalidate>
+                <div class="form-grid">
+                    <fieldset class="form-section" style="border: 1px solid var(--cor-borda, #e2e8f0); border-radius: 8px; padding: 16px; margin: 0;">
+                        <legend style="font-weight: 700; font-size: 0.95rem; padding: 0 6px; color: var(--cor-texto-principal, #1e293b);">Remuneração e Aviso</legend>
+
+                        <div class="form-group">
+                            <label for="salarioMensal" class="form-label">Salário mensal (R$) <span aria-hidden="true">*</span></label>
+                            <input type="number" id="salarioMensal" name="salarioMensal" class="form-control" step="0.01" min="0.01" inputmode="decimal" required placeholder="Ex: 1769.57" aria-describedby="hint-salario">
+                            <small id="hint-salario" style="display: block; margin-top: 4px; color: var(--cor-texto-secundario, #64748b); font-size: 0.8rem;">Remuneração base mensal para o cálculo (valor diário = base ÷ 30).</small>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="mediasAdicionais" class="form-label">Médias de adicionais / comissões (R$)</label>
+                            <input type="number" id="mediasAdicionais" name="mediasAdicionais" class="form-control" step="0.01" min="0" inputmode="decimal" value="0" aria-describedby="hint-medias">
+                            <small id="hint-medias" style="display: block; margin-top: 4px; color: var(--cor-texto-secundario, #64748b); font-size: 0.8rem;">Opcional. Some caso a CCT exija inclusão de médias habituais.</small>
+                        </div>
+
+                        <fieldset style="border: none; padding: 0; margin: 12px 0 0 0;">
+                            <legend class="form-label" style="margin-bottom: 6px;">Tipo de aviso prévio</legend>
+                            <div style="display: flex; gap: 16px; flex-wrap: wrap;">
+                                <label style="display: inline-flex; align-items: center; gap: 6px; cursor: pointer; color: var(--cor-texto-principal, #1e293b); font-size: 0.92rem;">
+                                    <input type="radio" name="tipoAvisoPrevio" value="indenizado" checked style="accent-color: var(--cor-destaque, #2563eb);">
+                                    Indenizado (não abate — Súmula 348 TST)
+                                </label>
+                                <label style="display: inline-flex; align-items: center; gap: 6px; cursor: pointer; color: var(--cor-texto-principal, #1e293b); font-size: 0.92rem;">
+                                    <input type="radio" name="tipoAvisoPrevio" value="trabalhado" style="accent-color: var(--cor-destaque, #2563eb);">
+                                    Trabalhado
+                                </label>
+                            </div>
+                        </fieldset>
+                    </fieldset>
+
+                    <fieldset class="form-section" style="border: 1px solid var(--cor-borda, #e2e8f0); border-radius: 8px; padding: 16px; margin: 0;">
+                        <legend style="font-weight: 700; font-size: 0.95rem; padding: 0 6px; color: var(--cor-texto-principal, #1e293b);">Datas e Estabilidade</legend>
+
+                        <div class="form-group">
+                            <label for="dataAdmissao" class="form-label">Data de admissão</label>
+                            <input type="date" id="dataAdmissao" name="dataAdmissao" class="form-control" aria-describedby="hint-admissao">
+                            <small id="hint-admissao" style="display: block; margin-top: 4px; color: var(--cor-texto-secundario, #64748b); font-size: 0.8rem;">Define o período aquisitivo real para apuração exata dos avos de férias.</small>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="dataRescisao" class="form-label">Data da rescisão <span aria-hidden="true">*</span></label>
+                            <input type="date" id="dataRescisao" name="dataRescisao" class="form-control" required aria-describedby="hint-rescisao">
+                            <small id="hint-rescisao" style="display: block; margin-top: 4px; color: var(--cor-texto-secundario, #64748b); font-size: 0.8rem;">O período indenizado começa no dia seguinte à rescisão.</small>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="dataInicioEstabilidade" class="form-label">Início da estabilidade (opcional)</label>
+                            <input type="date" id="dataInicioEstabilidade" name="dataInicioEstabilidade" class="form-control">
+                        </div>
+
+                        <div class="form-group">
+                            <label for="dataFimEstabilidade" class="form-label">Fim da estabilidade <span aria-hidden="true">*</span></label>
+                            <input type="date" id="dataFimEstabilidade" name="dataFimEstabilidade" class="form-control" required>
+                        </div>
+                    </fieldset>
+                </div>
+
+                <fieldset style="border: 1px solid var(--cor-borda, #e2e8f0); border-radius: 8px; padding: 14px 16px; margin-top: 16px;">
+                    <legend style="font-weight: 700; font-size: 0.92rem; padding: 0 6px; color: var(--cor-texto-principal, #1e293b);">Critério de Cálculo e Ajustes de CCT</legend>
+                    <div style="display: flex; gap: 20px; flex-wrap: wrap; align-items: center;">
+                        <label style="display: inline-flex; align-items: center; gap: 6px; cursor: pointer; color: var(--cor-texto-principal, #1e293b); font-size: 0.92rem;">
+                            <input type="radio" name="criterioPadrao" value="corridos" checked style="accent-color: var(--cor-destaque, #2563eb);">
+                            Dias Corridos (padrão folha)
+                        </label>
+                        <label style="display: inline-flex; align-items: center; gap: 6px; cursor: pointer; color: var(--cor-texto-principal, #1e293b); font-size: 0.92rem;">
+                            <input type="radio" name="criterioPadrao" value="comercial" style="accent-color: var(--cor-destaque, #2563eb);">
+                            Base Comercial (mês 30 dias)
+                        </label>
+                        <label style="display: inline-flex; align-items: center; gap: 6px; cursor: pointer; color: var(--cor-texto-principal, #1e293b); font-size: 0.92rem;">
+                            <input type="checkbox" id="incluirReflexos" name="incluirReflexos" checked style="accent-color: var(--cor-destaque, #2563eb);">
+                            Incluir reflexos (13º, férias + 1/3)
+                        </label>
+                        <label style="display: inline-flex; align-items: center; gap: 6px; cursor: pointer; color: var(--cor-texto-principal, #1e293b); font-size: 0.92rem;">
+                            <input type="checkbox" id="incluirFgts" name="incluirFgts" checked style="accent-color: var(--cor-destaque, #2563eb);">
+                            Incluir FGTS (8%) + multa de 40%
+                        </label>
+                    </div>
+                </fieldset>
+
+                <div id="estabilidade-erro" role="alert" aria-live="assertive" class="hidden" style="margin-top: 14px; padding: 12px 14px; border-radius: 6px; border: 1px solid var(--cor-text-danger, #b91c1c); background: var(--cor-card-subtle-bg, #f8fafc); color: var(--cor-text-danger, #b91c1c); font-weight: 600; font-size: 0.92rem;"></div>
+
+                <div style="display: flex; gap: 12px; flex-wrap: wrap; margin-top: 18px;">
+                    <button type="submit" id="btn-calcular-estabilidade" class="btn-action">
+                        Calcular Indenização
+                    </button>
+                    <button type="button" id="btn-limpar-estabilidade" class="btn-action btn-secondary">
+                        Limpar Campos
+                    </button>
+                </div>
+            </form>
+        </section>
+
+        <section id="painel-resultado-estabilidade" class="module-card hidden" aria-live="polite" style="margin-top: 20px;">
+            <div style="display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 16px;">
+                <div>
+                    <h2 style="margin: 0; font-size: 1.2rem; color: var(--cor-texto-principal, #1e293b);">Memória de Cálculo — Indenização de Estabilidade</h2>
+                    <p id="resumo-periodo-estabilidade" style="margin: 4px 0 0 0; font-size: 0.9rem; color: var(--cor-texto-secundario, #64748b);"></p>
+                </div>
+                <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+                    <button type="button" id="btn-copiar-resumo" class="btn-action btn-secondary">Copiar Resumo</button>
+                    <button type="button" id="btn-exportar-pdf" class="btn-action btn-pdf">Exportar PDF</button>
+                </div>
+            </div>
+
+            <div id="aviso-periodo-estabilidade" class="hidden" style="margin-bottom: 16px; padding: 12px 14px; border-radius: 6px; border: 1px solid var(--cor-text-info, #1e3a8a); background: var(--cor-card-subtle-bg, #f8fafc); color: var(--cor-texto-principal, #1e293b); font-size: 0.9rem;"></div>
+
+            <div class="calc-kpi-grid" id="kpi-estabilidade">
+                <div class="calc-kpi-item calc-kpi-destaque">
+                    <span class="calc-kpi-label" id="kpi-total-label">Total Geral</span>
+                    <span class="calc-kpi-valor calc-kpi-liquido" id="kpi-total-valor">R$ 0,00</span>
+                </div>
+                <div class="calc-kpi-item">
+                    <span class="calc-kpi-label">Subtotal sem FGTS</span>
+                    <span class="calc-kpi-valor" id="kpi-subtotal-valor" style="color: var(--cor-texto-principal, #1e293b);">R$ 0,00</span>
+                </div>
+                <div class="calc-kpi-item">
+                    <span class="calc-kpi-label">Dias Indenizados</span>
+                    <span class="calc-kpi-valor" id="kpi-dias-valor" style="color: var(--cor-text-info, #1e3a8a);">0</span>
+                </div>
+                <div class="calc-kpi-item">
+                    <span class="calc-kpi-label">Avos (13º e Férias)</span>
+                    <span class="calc-kpi-valor" id="kpi-avos-valor" style="color: var(--cor-text-success, #047857);">0/12</span>
+                </div>
+            </div>
+
+            <div class="holerite-table-wrapper" style="border: 1px solid var(--cor-borda, #e2e8f0); border-radius: 8px; overflow-x: auto;">
+                <table class="data-table" id="tabela-memoria-estabilidade" style="margin-top: 0;">
+                    <thead>
+                        <tr>
+                            <th>Rubrica</th>
+                            <th>Fórmula</th>
+                            <th id="th-criterio-selecionado" style="text-align: right;">Valor</th>
+                        </tr>
+                    </thead>
+                    <tbody id="tbody-memoria-estabilidade"></tbody>
+                </table>
+            </div>
+
+            <details class="detalhe-card card-neutral" style="margin-top: 18px; text-align: left;">
+                <summary class="detalhe-summary" style="color: var(--cor-texto-principal, #1e293b); text-align: left;">Detalhamento mês a mês (dias e regra dos 15 dias para avos)</summary>
+                <div class="holerite-table-wrapper" style="margin-top: 12px; border: 1px solid var(--cor-borda, #e2e8f0); border-radius: 6px;">
+                    <table class="data-table table-detalhe" style="width: 100%;">
+                        <thead>
+                            <tr>
+                                <th style="text-align: left;">Competência</th>
+                                <th style="text-align: left;">Intervalo indenizado</th>
+                                <th id="th-meses-dias" style="text-align: right;">Dias</th>
+                                <th style="text-align: center;">Avo (≥ 15 dias)</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tbody-meses-estabilidade"></tbody>
+                    </table>
+                </div>
+            </details>
+
+            <details id="detalhe-memoria-ferias" class="detalhe-card card-neutral hidden" style="margin-top: 14px; text-align: left;">
+                <summary class="detalhe-summary" style="color: var(--cor-texto-principal, #1e293b); text-align: left;">Memória de cálculo — Período aquisitivo de férias</summary>
+                <p id="resumo-memoria-ferias" style="margin: 12px 0 8px 0; font-size: 0.86rem; color: var(--cor-texto-secundario, #64748b); text-align: left;"></p>
+                <div class="holerite-table-wrapper" style="margin-top: 8px; border: 1px solid var(--cor-borda, #e2e8f0); border-radius: 6px;">
+                    <table class="data-table table-detalhe" style="width: 100%;">
+                        <thead>
+                            <tr>
+                                <th style="text-align: left; white-space: nowrap;">Período aquisitivo</th>
+                                <th style="text-align: center; white-space: nowrap;">Até a rescisão</th>
+                                <th style="text-align: center; white-space: nowrap;">Até fim estab.</th>
+                                <th style="text-align: center; white-space: nowrap;">Saldo indenizado</th>
+                                <th style="text-align: left;">Observação</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tbody-memoria-ferias"></tbody>
+                    </table>
+                </div>
+            </details>
+
+            <section aria-labelledby="titulo-alertas-legais" style="margin-top: 20px; border: 1px solid var(--cor-borda, #e2e8f0); border-radius: 10px; padding: 18px 20px; background: var(--cor-card-subtle-bg, #f8fafc); text-align: left;">
+                <div style="display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; padding-bottom: 10px; border-bottom: 1px solid var(--cor-borda, #e2e8f0);">
+                    <h3 id="titulo-alertas-legais" style="margin: 0; font-size: 1rem; font-weight: 700; color: var(--cor-texto-principal, #1e293b);">Obrigações Acessórias e Alertas Legais</h3>
+                    <span id="alerta-prazo-badge" style="font-size: 0.85rem; font-weight: 600; color: var(--cor-text-danger, #b91c1c); background: var(--cor-card-bg, #ffffff); border: 1px solid var(--cor-borda, #e2e8f0); padding: 4px 10px; border-radius: 6px;">Prazo de pagamento: <strong id="alerta-prazo-data">—</strong></span>
+                </div>
+
+                <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; text-align: left;">
+                    <div style="padding: 12px 14px; border-radius: 8px; border: 1px solid var(--cor-borda, #e2e8f0); background: var(--cor-card-bg, #ffffff);">
+                        <div style="font-size: 0.88rem; font-weight: 700; color: var(--cor-texto-principal, #1e293b); margin-bottom: 4px;">Prazo Legal (Art. 477, § 6º, CLT)</div>
+                        <p id="alerta-prazo-pagamento" style="margin: 0; font-size: 0.84rem; line-height: 1.5; color: var(--cor-texto-secundario, #64748b);">Até 10 dias corridos após o término do contrato. O atraso gera multa equivalente a 1 salário mensal.</p>
+                    </div>
+
+                    <div style="padding: 12px 14px; border-radius: 8px; border: 1px solid var(--cor-borda, #e2e8f0); background: var(--cor-card-bg, #ffffff);">
+                        <div style="font-size: 0.88rem; font-weight: 700; color: var(--cor-texto-principal, #1e293b); margin-bottom: 4px;">Não Sobreposição do Aviso (Súmula 348 TST)</div>
+                        <p style="margin: 0; font-size: 0.84rem; line-height: 1.5; color: var(--cor-texto-secundario, #64748b);">O aviso prévio concedido na fluência da estabilidade é inválido e não abate o período estável.</p>
+                    </div>
+
+                    <div style="padding: 12px 14px; border-radius: 8px; border: 1px solid var(--cor-borda, #e2e8f0); background: var(--cor-card-bg, #ffffff);">
+                        <div style="font-size: 0.88rem; font-weight: 700; color: var(--cor-texto-principal, #1e293b); margin-bottom: 4px;">Natureza Indenizatória (Súmula 396, I, TST)</div>
+                        <p style="margin: 0; font-size: 0.84rem; line-height: 1.5; color: var(--cor-texto-secundario, #64748b);">A indenização substitutiva converte o período restante em pagamento, com FGTS e multa de 40% como consectários legais.</p>
+                    </div>
+
+                    <div style="padding: 12px 14px; border-radius: 8px; border: 1px solid var(--cor-borda, #e2e8f0); background: var(--cor-card-bg, #ffffff);">
+                        <div style="font-size: 0.88rem; font-weight: 700; color: var(--cor-texto-principal, #1e293b); margin-bottom: 4px;">Guias e Documentos</div>
+                        <p style="margin: 0; font-size: 0.84rem; line-height: 1.5; color: var(--cor-texto-secundario, #64748b);">Disponibilizar chave/guia para saque do FGTS e requerimento de Seguro-Desemprego (CD/SD via Empregador Web), quando aplicável.</p>
+                    </div>
+
+                    <div style="padding: 12px 14px; border-radius: 8px; border: 1px solid var(--cor-borda, #e2e8f0); background: var(--cor-card-bg, #ffffff); grid-column: 1 / -1;">
+                        <div style="font-size: 0.88rem; font-weight: 700; color: var(--cor-texto-principal, #1e293b); margin-bottom: 4px;">Segurança Jurídica</div>
+                        <p style="margin: 0; font-size: 0.84rem; line-height: 1.5; color: var(--cor-texto-secundario, #64748b);">A dispensa sem justa causa durante a estabilidade gera risco de pedido de reintegração na Justiça do Trabalho. Para encerramento definitivo sem passivo futuro, avalie acordo extrajudicial homologado (arts. 855-B a 855-D da CLT).</p>
+                    </div>
+                </div>
+            </section>
+        </section>
+    </main>
+
+    <script src="../../js/loader.js" defer></script>
+    <script type="module" src="../../js/simuladores/estabilidade-provisoria.js"></script>
+</body>
+
+</html>

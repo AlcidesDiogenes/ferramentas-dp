@@ -186,6 +186,15 @@ window.MODULES_CONFIG = [
         path: "ferias.html",
         accessible: true,
         roleRequired: "public"
+    },
+    {
+        id: "estabilidade-provisoria",
+        title: "Multa de Estabilidade Provisória",
+        path: "estabilidade-provisoria.html",
+        status: "Beta",
+        statusLabel: "Beta",
+        accessible: true,
+        roleRequired: "public"
     }
 ];
 

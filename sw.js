@@ -1,7 +1,7 @@
 // sw.js - Service Worker para Ferramentas DP (PWA Offline)
-// Versão incrementada: Rateio do FGTS Digital por CNPJ (TOTVS / Protheus).
-const CACHE_NAME = 'ferramentas-dp-v1.0.48';
-const DYNAMIC_CACHE = 'ferramentas-dp-dynamic-v1.0.48';
+// Versão incrementada: Multa de Estabilidade Provisória (Simuladores).
+const CACHE_NAME = 'ferramentas-dp-v1.0.49';
+const DYNAMIC_CACHE = 'ferramentas-dp-dynamic-v1.0.49';
 
 const PRECACHE_ASSETS = [
   '/',
@@ -41,6 +41,9 @@ const PRECACHE_ASSETS = [
   '/js/pwa-installer.js',
   '/js/simuladores/ferias.js',
   '/js/simuladores/rescisao.js',
+  '/js/simuladores/calculo-estabilidade.js',
+  '/js/simuladores/estabilidade-provisoria.js',
+  '/js/pdf-generators/estabilidade-pdf.js',
   '/js/consultas.js',
   '/js/ajuda.js',
   '/js/analise-fiscal.js',
@@ -58,6 +61,7 @@ const PRECACHE_ASSETS = [
   '/js/utilidades/numero-por-extenso.js',
   '/pages/simuladores/ferias.html',
   '/pages/simuladores/rescisao.html',
+  '/pages/simuladores/estabilidade-provisoria.html',
   '/pages/sistemas/hub.html',
   '/pages/totvs/hub.html',
   '/pages/totvs/analise-fechamento.html',
