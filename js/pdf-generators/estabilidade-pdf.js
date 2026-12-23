@@ -27,9 +27,17 @@ export function gerarPDFEstabilidade(resultado, opcoes = {}) {
         pa.observacao
     ]);
 
+    const compactLayout = {
+        hLineWidth: (i, node) => (i === 0 || i === 1 || i === node.table.body.length ? 0.8 : 0.4),
+        vLineWidth: () => 0,
+        hLineColor: () => '#cbd5e1',
+        paddingTop: () => 2.5,
+        paddingBottom: () => 2.5
+    };
+
     const docDefinition = {
         pageSize: 'A4',
-        pageMargins: [40, 42, 40, 42],
+        pageMargins: [36, 28, 36, 28],
         content: [
             { text: 'Memória de Cálculo — Indenização de Estabilidade Provisória', style: 'titulo' },
             {
@@ -55,8 +63,8 @@ export function gerarPDFEstabilidade(resultado, opcoes = {}) {
                         [{ text: 'Prazo legal de pagamento', bold: true }, `${dataBR(p.prazoPagamento)} (10 dias corridos — art. 477, § 6º, CLT)`]
                     ]
                 },
-                layout: 'lightHorizontalLines',
-                margin: [0, 4, 0, 12]
+                layout: compactLayout,
+                margin: [0, 3, 0, 8]
             },
 
             { text: '2. Memória de Cálculo — Indenização de Estabilidade', style: 'secao' },
@@ -84,8 +92,8 @@ export function gerarPDFEstabilidade(resultado, opcoes = {}) {
                         ]
                     ]
                 },
-                layout: 'lightHorizontalLines',
-                margin: [0, 4, 0, 12]
+                layout: compactLayout,
+                margin: [0, 3, 0, 8]
             },
 
             ...(linhasMeses.length > 0 ? [
@@ -103,8 +111,8 @@ export function gerarPDFEstabilidade(resultado, opcoes = {}) {
                             ...linhasMeses
                         ]
                     },
-                    layout: 'lightHorizontalLines',
-                    margin: [0, 4, 0, 12]
+                    layout: compactLayout,
+                    margin: [0, 3, 0, 8]
                 }
             ] : []),
 
@@ -112,7 +120,8 @@ export function gerarPDFEstabilidade(resultado, opcoes = {}) {
                 { text: '4. Memória de Cálculo — Período Aquisitivo de Férias', style: 'secao' },
                 {
                     table: {
-                        widths: [115, 62, 65, 62, '*'],
+                        dontBreakRows: true,
+                        widths: [108, 56, 60, 56, '*'],
                         body: [
                             [
                                 { text: 'Período aquisitivo', bold: true, fillColor: '#f1f5f9' },
@@ -124,30 +133,17 @@ export function gerarPDFEstabilidade(resultado, opcoes = {}) {
                             ...linhasFerias
                         ]
                     },
-                    layout: 'lightHorizontalLines',
-                    margin: [0, 4, 0, 12]
+                    layout: compactLayout,
+                    margin: [0, 3, 0, 0]
                 }
-            ] : []),
-
-            { text: `${linhasFerias.length > 0 ? '5' : '4'}. Alertas Legais`, style: 'secao' },
-            {
-                ul: [
-                    'Aviso prévio indenizado não abate o período restante de estabilidade (Súmula 348 do TST). Ele é pago separadamente no TRCT.',
-                    'As verbas rescisórias normais do TRCT (saldo de salário, aviso prévio proporcional Lei 12.506/2011, 13º, férias e FGTS/40% da conta vinculada) devem ser somadas separadamente.',
-                    'A indenização substitutiva tem natureza indenizatória (Súmula 396, I, TST), não sofrendo retenção ordinária de INSS/IRRF.',
-                    'A dispensa durante a estabilidade é passível de pedido de reintegração; para encerramento definitivo, recomenda-se acordo extrajudicial homologado (arts. 855-B a 855-D da CLT).'
-                ],
-                fontSize: 9,
-                color: '#334155',
-                margin: [0, 4, 0, 0]
-            }
+            ] : [])
         ],
         styles: {
-            titulo: { fontSize: 14, bold: true, color: '#0f172a', margin: [0, 0, 0, 2] },
-            subtitulo: { fontSize: 8.5, color: '#64748b', margin: [0, 0, 0, 12] },
-            secao: { fontSize: 10.5, bold: true, color: '#0f172a', margin: [0, 8, 0, 4] }
+            titulo: { fontSize: 13, bold: true, color: '#0f172a', margin: [0, 0, 0, 2] },
+            subtitulo: { fontSize: 8, color: '#64748b', margin: [0, 0, 0, 8] },
+            secao: { fontSize: 10, bold: true, color: '#0f172a', margin: [0, 6, 0, 2] }
         },
-        defaultStyle: { fontSize: 9, color: '#1e293b' }
+        defaultStyle: { fontSize: 8.5, color: '#1e293b' }
     };
 
     const nomeArquivo = opcoes.nomeArquivo || `estabilidade-provisoria-${p.dataRescisao.toISOString().slice(0, 10)}.pdf`;
