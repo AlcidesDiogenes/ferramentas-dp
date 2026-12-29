@@ -254,7 +254,13 @@ function auditarColaborador1aParcela(col, ctx) {
         statusGeral,
         errosCount: checks.filter(c => c.status === 'erro').length,
         alertasCount: checks.filter(c => c.status === 'alerta').length,
-        checks,
+        // A tela e os relatórios leem `regra` e `diferenca`, como nos demais auditores.
+        checks: checks.map(c => ({
+            regra: c.titulo,
+            diferenca: round2(c.encontrado - c.esperado),
+            provento: /^(Cálculo Parcela Fixa|Médias 1ª Parcela)/.test(c.titulo),
+            ...c
+        })),
         mediasDetalhe: mediasCol || null,
         raw: col
     };
