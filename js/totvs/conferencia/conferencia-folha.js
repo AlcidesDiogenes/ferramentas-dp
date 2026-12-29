@@ -13,6 +13,7 @@ import { auditarGper106PrimeiraParcela } from './modelos/gper106-13-1p-auditor.j
 import { auditarGper106Mensal } from './modelos/gper106-mensal-auditor.js';
 import { auditarGper106Adiantamento } from './modelos/gper106-adiantamento-auditor.js';
 import { exportarConferenciaExcel, exportarConferenciaPDF } from './conferencia-export.js';
+import { montarDetalheChecks } from './detalhe-checks.js';
 
 function escapeHtml(str) {
     return String(str == null ? '' : str)
@@ -43,6 +44,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const btnLimpar = document.getElementById('btn-limpar-conferencia');
     const inputTerceiros = document.getElementById('input-terceiros');
     const inputRat = document.getElementById('input-rat');
+    const inputRepouso = document.getElementById('input-repouso');
     const containerVerbas = document.getElementById('container-verbas-config');
     const btnResetVerbas = document.getElementById('btn-reset-verbas');
 
@@ -201,6 +203,7 @@ document.addEventListener('DOMContentLoaded', () => {
         ultimoResultado = null;
         expandirFiltradosAuto = false;
         inputPrincipal.value = '';
+        inputRepouso.value = '';
         atualizarUIFiles();
         emptyState.style.display = '';
         resultadosWrap.style.display = 'none';
@@ -216,6 +219,12 @@ document.addEventListener('DOMContentLoaded', () => {
 
     btnProcessar.addEventListener('click', async () => {
         if (arquivosPrincipais.length === 0) return;
+        // validity.badInput: o navegador devolve value vazio quando o texto não é número.
+        const repouso = inputRepouso.value === '' ? null : Number(inputRepouso.value);
+        if (inputRepouso.validity.badInput || (repouso !== null && !(Number.isInteger(repouso) && repouso >= 0 && repouso <= 30))) {
+            notificar('Dias de repouso no mês: informe um número inteiro de 0 a 30 ou deixe em branco.', 'error');
+            return;
+        }
         btnProcessar.disabled = true;
         btnProcessar.textContent = 'Processando PDF(s)...';
 
@@ -299,6 +308,7 @@ document.addEventListener('DOMContentLoaded', () => {
             };
             if (inputTerceiros.value !== '') configUsuario.aliquotaTerceiros = Number(inputTerceiros.value);
             if (inputRat.value !== '') configUsuario.aliquotaRat = Number(inputRat.value);
+            if (repouso !== null) configUsuario.diasRepouso = repouso;
 
             expandirFiltradosAuto = false;
             const modeloSel = selectModelo.value;
@@ -482,20 +492,7 @@ document.addEventListener('DOMContentLoaded', () => {
             const sitLabel = (c.deducaoMaternidade || 0) > 0 ? `${sitCol} · MATERN.` : sitCol;
             const refAvosTexto = typeof c.avos === 'number' ? `${c.avos}/12` : escapeHtml(String(c.avos ?? '-'));
 
-            const checksHtml = c.checks.map((ck) => {
-                const bCls = ck.status === 'erro' ? 'conf-badge--erro' : (ck.status === 'alerta' ? 'conf-badge--alerta' : 'conf-badge--ok');
-                return `
-                    <div class="conf-check-item">
-                        <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:4px;">
-                            <strong style="font-size:0.8rem;">${escapeHtml(ck.regra)}</strong>
-                            <span class="conf-badge ${bCls}">${ck.status.toUpperCase()}</span>
-                        </div>
-                        <div style="color:var(--cor-texto-secundario, #64748b); font-size:0.79rem;">
-                            ${escapeHtml(ck.mensagem)}
-                        </div>
-                    </div>
-                `;
-            }).join('');
+            const checksHtml = montarDetalheChecks(c.checks);
 
             const mediasExtra = c.mediasDetalhe
                 ? `<div style="margin-top:10px; font-size:0.8rem; color:var(--cor-texto-secundario, #64748b);">
@@ -517,7 +514,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 </tr>
                 <tr id="det-${idx}" class="conf-detalhe-row" style="${expandirFiltradosAuto ? '' : 'display:none;'}">
                     <td colspan="9">
-                        <div class="conf-checks-list">${checksHtml}</div>
+                        ${checksHtml}
                         ${mediasExtra}
                     </td>
                 </tr>

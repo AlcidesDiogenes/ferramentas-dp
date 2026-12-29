@@ -1,7 +1,7 @@
 // sw.js - Service Worker para Ferramentas DP (PWA Offline)
 // Versão incrementada: Multa de Estabilidade Provisória (Simuladores).
-const CACHE_NAME = 'ferramentas-dp-v1.0.49';
-const DYNAMIC_CACHE = 'ferramentas-dp-dynamic-v1.0.49';
+const CACHE_NAME = 'ferramentas-dp-v1.0.50';
+const DYNAMIC_CACHE = 'ferramentas-dp-dynamic-v1.0.50';
 
 const PRECACHE_ASSETS = [
   '/',

@@ -220,6 +220,7 @@ function auditarColaborador(col, opcoes) {
 
     checks.push({
         regra: 'Cálculo Parcela Fixa (Salário Base / 12 × Avos)',
+        provento: true,
         status: diffFixo <= 0.03 ? 'ok' : 'erro',
         esperado: valorFixoEsperado,
         encontrado: valorFixoEncontrado,
@@ -244,6 +245,7 @@ function auditarColaborador(col, opcoes) {
 
         checks.push({
             regra: 'Médias 13º (Folha × Demonstrativo GPER080)',
+            provento: true,
             status: statusMed,
             esperado: round2(mediasCol.totais.outrosPgto + mediasCol.totais.hExtPgto),
             encontrado: round2(medValorFolha + medHorasFolha),

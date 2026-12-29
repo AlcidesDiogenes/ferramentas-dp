@@ -349,3 +349,83 @@ export function anoDataValido(data, { min = 1950, max = new Date().getFullYear()
     const ano = data.getFullYear();
     return ano >= min && ano <= max;
 }
+
+// ─── DSR sobre variáveis e piso da hora extra ────────────────────────────────
+
+// Data da Páscoa (algoritmo de Meeus-Jones-Butcher), base dos feriados móveis.
+export function calcularPascoa(ano) {
+    const a = ano % 19;
+    const b = Math.floor(ano / 100);
+    const c = ano % 100;
+    const d = Math.floor(b / 4);
+    const e = b % 4;
+    const f = Math.floor((b + 8) / 25);
+    const g = Math.floor((b - f + 1) / 3);
+    const h = (19 * a + b - d - g + 15) % 30;
+    const i = Math.floor(c / 4);
+    const k = c % 4;
+    const l = (32 + 2 * e + 2 * i - h - k) % 7;
+    const m = Math.floor((a + 11 * h + 22 * l) / 451);
+    const mes = Math.floor((h + l - 7 * m + 114) / 31);
+    const dia = ((h + l - 7 * m + 114) % 31) + 1;
+    return new Date(ano, mes - 1, dia);
+}
+
+// Feriados nacionais (dia-mês) considerados no DSR. Carnaval e Corpus Christi não são
+// feriados nacionais (Lei 9.093/1995): o usuário os soma no campo de repousos.
+// 20/11: Lei 14.759/2023.
+const FERIADOS_FIXOS_DSR = ['1-1', '21-4', '1-5', '7-9', '12-10', '2-11', '15-11', '20-11', '25-12'];
+
+/** Domingos + feriados nacionais do mês (1 a 12). Sábado conta como dia útil. */
+export function contarRepousosMes(ano, mes) {
+    const sextaSanta = calcularPascoa(ano);
+    sextaSanta.setDate(sextaSanta.getDate() - 2);
+    const feriados = new Set(FERIADOS_FIXOS_DSR);
+    if (ano < 2024) feriados.delete('20-11'); // Lei 14.759 é de dezembro de 2023
+    feriados.add(`${sextaSanta.getDate()}-${sextaSanta.getMonth() + 1}`);
+
+    const diasMes = new Date(ano, mes, 0).getDate();
+    let repousos = 0;
+    for (let dia = 1; dia <= diasMes; dia++) {
+        if (new Date(ano, mes - 1, dia).getDay() === 0 || feriados.has(`${dia}-${mes}`)) repousos++;
+    }
+    return { repousos, diasUteis: diasMes - repousos, diasMes };
+}
+
+const emCentesimos = (v) => BigInt(Math.round((Number(v) || 0) * 100));
+// Divisão inteira com arredondamento meio-para-cima (valores não negativos).
+const dividir = (num, den) => (num * 2n + den) / (den * 2n);
+
+/**
+ * DSR sobre parcela variável: valor × repousos ÷ dias úteis
+ * (Lei 605/1949, art. 7º; Súmulas 27 e 172 do TST).
+ */
+export function calcularDsrVariavel(valor, repousos, diasUteis) {
+    if (!(diasUteis > 0)) return 0;
+    return Number(dividir(emCentesimos(valor) * BigInt(repousos), BigInt(diasUteis))) / 100;
+}
+
+/**
+ * Piso legal da hora extra. Parte fixa: hora + adicional. Comissão: só o adicional,
+ * sobre as horas efetivamente trabalhadas (Súmula 340 e OJ 397 da SDI-1/TST).
+ * `referencia` é a fórmula (salário + comissão) ÷ horas mensais, só para comparação.
+ * Devolve null quando falta salário ou horas mensais.
+ */
+export function calcularPisoHoraExtra({ salarioMensal, hrsMensais, comissao = 0, itens = [] }) {
+    const S = emCentesimos(salarioMensal);
+    const C = emCentesimos(comissao);
+    const H = emCentesimos(hrsMensais);
+    if (S <= 0n || H <= 0n) return null;
+
+    const efetivas = H + itens.reduce((acc, i) => acc + emCentesimos(i.horas), 0n);
+    let piso = 0n;
+    let referencia = 0n;
+    for (const item of itens) {
+        const h = emCentesimos(item.horas);
+        const adicional = emCentesimos(item.percentual); // 55% -> 5500
+        const fator = 10000n + adicional;
+        piso += dividir(S * fator * h * efetivas + C * adicional * h * H, H * 10000n * efetivas);
+        referencia += dividir((S + C) * fator * h, H * 10000n);
+    }
+    return { piso: Number(piso) / 100, referencia: Number(referencia) / 100 };
+}

@@ -5,30 +5,10 @@
 
 "use strict";
 
-import { anoDataValido } from '../simuladores/calculos-folha.js';
+import { anoDataValido, calcularPascoa } from '../simuladores/calculos-folha.js';
 
 function parseDataLocal(str) {
     return new Date(str + 'T00:00:00');
-}
-
-// Calcula a data da Páscoa (algoritmo de Gauss / Meeus-Jones-Butcher) para derivar os
-// feriados móveis (Carnaval, Sexta-feira Santa e Corpus Christi).
-function calcularPascoa(ano) {
-    const a = ano % 19;
-    const b = Math.floor(ano / 100);
-    const c = ano % 100;
-    const d = Math.floor(b / 4);
-    const e = b % 4;
-    const f = Math.floor((b + 8) / 25);
-    const g = Math.floor((b - f + 1) / 3);
-    const h = (19 * a + b - d - g + 15) % 30;
-    const i = Math.floor(c / 4);
-    const k = c % 4;
-    const l = (32 + 2 * e + 2 * i - h - k) % 7;
-    const m = Math.floor((a + 11 * h + 22 * l) / 451);
-    const mes = Math.floor((h + l - 7 * m + 114) / 31);
-    const dia = ((h + l - 7 * m + 114) % 31) + 1;
-    return new Date(ano, mes - 1, dia);
 }
 
 function adicionarDias(data, dias) {

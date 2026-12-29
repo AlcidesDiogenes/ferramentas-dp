@@ -8,7 +8,10 @@
 
 import {
     calcularINSS,
-    calcularIRRFCompleto
+    calcularIRRFCompleto,
+    contarRepousosMes,
+    calcularDsrVariavel,
+    calcularPisoHoraExtra
 } from '../../../simuladores/calculos-folha.js';
 import {
     TETO_INSS,
@@ -103,6 +106,10 @@ function agruparVerbasMensais(col, definicoes) {
         salario_mensal: { ref: 0, valor: 0, itens: [] },
         salario_horista: { ref: 0, valor: 0, itens: [] },
         dsr_horista: { ref: 0, valor: 0, itens: [] },
+        comissao: { ref: 0, valor: 0, itens: [] },
+        dsr_comissao: { ref: 0, valor: 0, itens: [] },
+        hora_extra: { ref: 0, valor: 0, itens: [] },
+        dsr_hora_extra: { ref: 0, valor: 0, itens: [] },
         salario_familia: { ref: 0, valor: 0, itens: [] },
         insuficiencia_saldo: { ref: 0, valor: 0, itens: [] },
         inss_folha: { ref: 0, valor: 0, itens: [] },
@@ -131,7 +138,8 @@ function agruparVerbasMensais(col, definicoes) {
 
     for (const d of col.descontos) {
         const id = classificarVerba(d, definicoes);
-        if (id && mapa[id]) {
+        // Comissão, hora extra e seus DSR só contam como provento (ex.: "COMISSAO ADIANT" é desconto).
+        if (id && mapa[id] && !['comissao', 'dsr_comissao', 'hora_extra', 'dsr_hora_extra'].includes(id)) {
             mapa[id].ref = round2(mapa[id].ref + d.ref);
             mapa[id].valor = round2(mapa[id].valor + d.valor);
             mapa[id].itens.push(d);
@@ -165,8 +173,101 @@ function calcularIrComPensao(baseBruta, inssFolha, depIR, pensao) {
     return calc;
 }
 
+// Só acusa quando o pago fica mais de R$ 0,05 abaixo do esperado.
+const TOLERANCIA_VARIAVEL = 0.05;
+
+/**
+ * Dias de repouso e úteis da competência (AAAAMM), ou o número informado na tela.
+ * Devolve null quando não dá para saber — o auditor alerta em vez de supor.
+ */
+function apurarRepousoDsr(competencia, diasRepouso) {
+    const m = String(competencia || '').match(/^(\d{4})(0[1-9]|1[0-2])$/);
+    if (!m) return null;
+    const calendario = contarRepousosMes(Number(m[1]), Number(m[2]));
+    if (diasRepouso == null) {
+        return { repousos: calendario.repousos, diasUteis: calendario.diasUteis, origem: 'calendário' };
+    }
+    if (!Number.isInteger(diasRepouso) || diasRepouso < 0 || diasRepouso >= calendario.diasMes) return null;
+    return { repousos: diasRepouso, diasUteis: calendario.diasMes - diasRepouso, origem: 'informado' };
+}
+
+function checarHoraExtra(col, v) {
+    if (v.hora_extra.valor <= 0) return null;
+    const regra = 'Hora Extra (piso legal)';
+    const pago = v.hora_extra.valor;
+    const itens = v.hora_extra.itens.map(i => ({
+        horas: i.ref,
+        percentual: Number((String(i.descricao).match(/(\d{1,3}(?:[.,]\d+)?)\s*%/)?.[1] || '').replace(',', '.'))
+    }));
+    const ehHorista = col.salario > 0 && col.salario < 200;
+    const calc = itens.every(i => i.percentual > 0 && i.horas > 0)
+        ? calcularPisoHoraExtra({
+            salarioMensal: ehHorista ? round2(col.salario * col.hrsMensais) : col.salario,
+            hrsMensais: col.hrsMensais,
+            comissao: v.comissao.valor,
+            itens
+        })
+        : null;
+
+    if (!calc) {
+        return {
+            regra, status: 'alerta', esperado: pago, encontrado: pago, diferenca: 0,
+            mensagem: `Hora extra de R$ ${pago.toFixed(2)} não conferida: falta salário, horas mensais, quantidade de horas ou o percentual na descrição da verba.`
+        };
+    }
+
+    const ok = round2(calc.piso - pago) <= TOLERANCIA_VARIAVEL;
+    // Sem verba de salário na folha, o "Sal." do cadastro pode ser só a garantia mínima
+    // do comissionista puro: o piso não é confiável para acusar erro.
+    const semSalario = v.comissao.valor > 0 && v.salario_mensal.valor <= 0 && v.salario_horista.valor <= 0;
+    const comparacao = `piso R$ ${calc.piso.toFixed(2)}; (salário + comissão) ÷ horas mensais daria R$ ${calc.referencia.toFixed(2)}`;
+    return {
+        regra,
+        provento: true,
+        detalhe: 'Abaixo do piso legal',
+        status: ok ? 'ok' : semSalario ? 'alerta' : 'erro',
+        esperado: calc.piso,
+        encontrado: pago,
+        diferenca: round2(pago - calc.piso),
+        mensagem: ok
+            ? `Hora extra paga R$ ${pago.toFixed(2)} atende o piso (${comparacao}).`
+            : `Hora extra abaixo do piso: pago R$ ${pago.toFixed(2)} (${comparacao}).${semSalario ? ' Folha sem verba de salário: confirme se há parte fixa.' : ''}`
+    };
+}
+
+function checarDsr(regra, variavel, pago, repouso, dsrNaoReconhecido) {
+    if (variavel <= 0) return null;
+    if (pago <= 0 && dsrNaoReconhecido) {
+        return {
+            regra, status: 'alerta', esperado: 0, encontrado: 0, diferenca: 0,
+            mensagem: `DSR não conferido: a verba "${dsrNaoReconhecido.descricao}" não foi reconhecida. Informe o código dela no mapeamento de verbas.`
+        };
+    }
+    if (!repouso) {
+        return {
+            regra, status: 'alerta', esperado: pago, encontrado: pago, diferenca: 0,
+            mensagem: 'DSR não conferido: competência não identificada no PDF ou dias de repouso inválidos.'
+        };
+    }
+    const esperado = calcularDsrVariavel(variavel, repouso.repousos, repouso.diasUteis);
+    const ok = round2(esperado - pago) <= TOLERANCIA_VARIAVEL;
+    const conta = `R$ ${variavel.toFixed(2)} × ${repouso.repousos} repousos ÷ ${repouso.diasUteis} dias úteis (${repouso.origem})`;
+    return {
+        regra,
+        provento: true,
+        detalhe: `${variavel.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} × ${repouso.repousos} repousos ÷ ${repouso.diasUteis} dias úteis`,
+        status: ok ? 'ok' : 'erro',
+        esperado,
+        encontrado: pago,
+        diferenca: round2(pago - esperado),
+        mensagem: ok
+            ? `DSR pago R$ ${pago.toFixed(2)} atende ${conta} = R$ ${esperado.toFixed(2)}.`
+            : `DSR a menor: ${conta} = R$ ${esperado.toFixed(2)}, pago R$ ${pago.toFixed(2)}.`
+    };
+}
+
 function auditarColaboradorMensal(col, ctx) {
-    const { encargosFilial, definicoesVerbas } = ctx;
+    const { encargosFilial, definicoesVerbas, repousoDsr } = ctx;
     const checks = [];
     const bases = col.basesMap || {};
     const sitFolha = col.sitFolha || col.situacao || 'NORMAL';
@@ -211,6 +312,7 @@ function auditarColaboradorMensal(col, ctx) {
         const diffSal = diffCentavos(esperadoSal, v.salario_mensal.valor);
         checks.push({
             regra: 'Salário Base Mensalista',
+            provento: true,
             status: diffSal <= 0.05 ? 'ok' : 'erro',
             esperado: esperadoSal,
             encontrado: v.salario_mensal.valor,
@@ -228,6 +330,7 @@ function auditarColaboradorMensal(col, ctx) {
         const diffHor = diffCentavos(esperadoHorista, totalValorHorista);
         checks.push({
             regra: 'Salário Horista / DSR (Horas × Valor Hora)',
+            provento: true,
             status: diffHor <= 0.05 ? 'ok' : 'erro',
             esperado: esperadoHorista,
             encontrado: totalValorHorista,
@@ -246,6 +349,14 @@ function auditarColaboradorMensal(col, ctx) {
             mensagem: `Colaborador em situação ${sitFolha} sem verba de salário normal nesta folha.`
         });
     }
+
+    // Hora extra e DSR sobre variáveis
+    const dsrSolto = v.outrosProventos.find(p => /D\.?S\.?R/i.test(p.descricao));
+    checks.push(...[
+        checarHoraExtra(col, v),
+        checarDsr('DSR sobre Comissão', v.comissao.valor, v.dsr_comissao.valor, repousoDsr, dsrSolto),
+        checarDsr('DSR sobre Hora Extra', v.hora_extra.valor, v.dsr_hora_extra.valor, repousoDsr, dsrSolto)
+    ].filter(Boolean));
 
     // 3. Adiantamento Quinzenal
     if (v.adto_quinzenal.valor > 0 && col.percAdto > 0 && col.salario > 0) {
@@ -523,6 +634,8 @@ export function auditarGper106Mensal(dadosFolha, configUsuario = {}) {
 
     const definicoesVerbas = obterDefinicoesVerbas(configUsuario.verbasCustom || {});
 
+    const repousoDsr = apurarRepousoDsr(meta.competencia, configUsuario.diasRepouso);
+
     const resultadosColaboradores = colaboradores.map(col => {
         const baseFilial = autoEncargos.porFilial[col.filial || '01'] || autoEncargos.global;
         const encargosFilial = {
@@ -530,7 +643,7 @@ export function auditarGper106Mensal(dadosFolha, configUsuario = {}) {
             aliquotaTerceiros: overrideUsuario.aliquotaTerceiros ?? baseFilial.aliquotaTerceiros,
             aliquotaRat: overrideUsuario.aliquotaRat ?? baseFilial.aliquotaRat
         };
-        return auditarColaboradorMensal(col, { encargosFilial, definicoesVerbas });
+        return auditarColaboradorMensal(col, { encargosFilial, definicoesVerbas, repousoDsr });
     });
 
     const somaEmpresa = {
@@ -569,6 +682,7 @@ export function auditarGper106Mensal(dadosFolha, configUsuario = {}) {
     return {
         modeloId: 'gper106-folha-mensal',
         meta,
+        repousoDsr,
         parametrosEncargos,
         kpis,
         batimentoEmpresa: {

@@ -417,7 +417,8 @@ describe('Conferência TOTVS — Auditor Folha Mensal (SIGA/GPER106)', () => {
 
         const res = auditarGper106Mensal(dadosFolha);
         const col = res.colaboradores[0];
-        assert.equal(col.statusGeral, 'ok');
+        // A fixture tem comissão sem a verba de DSR, que a conferência de DSR acusa; aqui interessa o resto.
+        assert.deepEqual(col.checks.filter(ck => ck.status !== 'ok').map(ck => ck.regra), ['DSR sobre Comissão']);
         assert.ok(col.checks.some(ck => ck.regra.includes('IRRF') && ck.status === 'ok' && ck.esperado === 561.77));
     });
 });
@@ -630,5 +631,106 @@ describe('Conferência TOTVS — Auditor 1ª Parcela 13º (SIGA/GPER106)', () =>
         assert.equal(res.kpis.comErros, 0);
         assert.equal(res.kpis.comAlertas, 1);
         assert.ok(res.colaboradores[0].checks.some(ck => ck.id === 'sem_inss_irrf_1p' && ck.status === 'alerta'));
+    });
+});
+
+describe('Conferência TOTVS — Hora extra e DSR sobre variáveis (folha mensal)', () => {
+    const verba = (codigo, descricao, ref, valor) => ({ codigo, descricao, ref, valor });
+    const auditar = (proventos, extra = {}, config = {}, meta = { competencia: '202612' }) => auditarGper106Mensal({
+        meta,
+        colaboradores: [{
+            filial: '01', matricula: '900001', nome: 'COLABORADOR FICTICIO', situacao: 'NORMAL',
+            salario: 2200, hrsMensais: 210, percAdto: 0, depIR: 0,
+            proventos: [verba('001', 'SALARIO', 30, 2200), ...proventos],
+            descontos: [], basesMap: {}, ...extra
+        }]
+    }, config);
+    const COM = verba('050', 'COMISSOES', 0, 1260);
+    const DSR_COM = (v) => verba('054', 'DSR COMISSAO', 35, v);
+    const HE = (v, desc = 'H.EXTRA 55%') => verba('181', desc, 4, v);
+    const DSR_HE = (v) => verba('209', 'DSR HORA EXT', 1.03, v);
+    const check = (res, prefixo) => res.colaboradores[0].checks.find(c => c.regra.startsWith(prefixo));
+
+    it('aceita pago igual ou a mais', () => {
+        const res = auditar([COM, DSR_COM(242.31), HE(102.15), DSR_HE(19.64)]);
+        assert.equal(check(res, 'Hora Extra').status, 'ok');
+        assert.equal(check(res, 'DSR sobre Comissão').status, 'ok');
+        assert.equal(check(res, 'DSR sobre Hora Extra').status, 'ok');
+        assert.deepEqual(res.repousoDsr, { repousos: 5, diasUteis: 26, origem: 'calendário' });
+    });
+
+    it('acusa DSR pago como 1/6 quando o calendário pede mais', () => {
+        const res = auditar([COM, DSR_COM(210), HE(102.15), DSR_HE(17.03)]);
+        assert.equal(check(res, 'DSR sobre Comissão').status, 'erro');
+        assert.equal(check(res, 'DSR sobre Comissão').esperado, 242.31);
+        assert.equal(check(res, 'DSR sobre Hora Extra').status, 'erro');
+        assert.equal(check(res, 'DSR sobre Hora Extra').esperado, 19.64);
+    });
+
+    it('acusa variável sem a verba de DSR', () => {
+        const res = auditar([COM]);
+        assert.equal(check(res, 'DSR sobre Comissão').status, 'erro');
+        assert.equal(check(res, 'DSR sobre Comissão').encontrado, 0);
+    });
+
+    it('hora extra: erro só abaixo do piso legal', () => {
+        assert.equal(check(auditar([COM, HE(80)]), 'Hora Extra').status, 'ok');
+        const baixo = check(auditar([COM, HE(70)]), 'Hora Extra');
+        assert.equal(baixo.status, 'erro');
+        assert.equal(baixo.esperado, 77.91);
+        assert.match(baixo.mensagem, /102\.15/);
+    });
+
+    it('hora extra sem percentual ou sem horas mensais vira alerta', () => {
+        assert.equal(check(auditar([HE(70, 'H.EXTRA')]), 'Hora Extra').status, 'alerta');
+        assert.equal(check(auditar([HE(70)], { hrsMensais: 0 }), 'Hora Extra').status, 'alerta');
+    });
+
+    it('sem competência e sem campo, alerta em vez de supor o calendário', () => {
+        const res = auditar([COM, DSR_COM(210)], {}, {}, {});
+        assert.equal(check(res, 'DSR sobre Comissão').status, 'alerta');
+        assert.equal(res.repousoDsr, null);
+    });
+
+    it('campo de repousos substitui o calendário e é recusado quando passa do mês', () => {
+        const res = auditar([COM, DSR_COM(242.31)], {}, { diasRepouso: 7 });
+        assert.equal(check(res, 'DSR sobre Comissão').esperado, 367.5);
+        assert.equal(res.repousoDsr.origem, 'informado');
+        assert.equal(auditar([COM, DSR_COM(210)], {}, { diasRepouso: 31 }).repousoDsr, null);
+    });
+
+    it('horista: parte fixa usa o salário-hora do cadastro', () => {
+        const res = auditar([HE(62)], { salario: 10, hrsMensais: 100 });
+        assert.equal(check(res, 'Hora Extra').esperado, 62);
+    });
+
+    it('não confunde média de hora extra nem DSR com a verba principal', () => {
+        const res = auditar([verba('421', 'MED.HORA EXT', 30, 100)]);
+        assert.equal(check(res, 'Hora Extra'), undefined);
+        assert.equal(check(res, 'DSR sobre Hora Extra'), undefined);
+    });
+
+    it('reconhece abreviações de hora extra e DSR sem o código padrão', () => {
+        for (const [he, dsr] of [['HORAS EXTRAS 55%', 'DSR HORAS EXT'], ['H.EXT 55%', 'D.S.R. H.EXTRA'], ['HRS EXTRAS 55%', 'DSR HE'], ['HR EXTRA 55%', 'DSR SOBRE H.EXT']]) {
+            const res = auditar([verba('900', he, 4, 102.15), verba('901', dsr, 0, 19.64)]);
+            assert.equal(check(res, 'DSR sobre Hora Extra').status, 'ok', dsr);
+        }
+        const res = auditar([COM, verba('902', 'D.S.R. COMISSAO', 0, 242.31)]);
+        assert.equal(check(res, 'DSR sobre Comissão').status, 'ok');
+    });
+
+    it('DSR com descrição não reconhecida vira alerta, não erro', () => {
+        const res = auditar([COM, verba('903', 'DSR S/VARIAVEIS', 0, 242.31)]);
+        assert.equal(check(res, 'DSR sobre Comissão').status, 'alerta');
+    });
+
+    it('não soma desconto como comissão', () => {
+        const res = auditar([COM, DSR_COM(242.31)], { descontos: [verba('950', 'COMISSAO ADIANT', 0, 500)] });
+        assert.equal(check(res, 'DSR sobre Comissão').status, 'ok');
+    });
+
+    it('sem verba de salário, hora extra abaixo do piso vira alerta', () => {
+        const res = auditar([COM, HE(50)], { proventos: [COM, HE(50)] });
+        assert.equal(check(res, 'Hora Extra').status, 'alerta');
     });
 });

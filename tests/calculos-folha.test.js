@@ -21,7 +21,10 @@ import {
     calcularINSS,
     calcularIRRF,
     calcularIRRFCompleto,
-    anoDataValido
+    anoDataValido,
+    contarRepousosMes,
+    calcularDsrVariavel,
+    calcularPisoHoraExtra
 } from '../js/simuladores/calculos-folha.js';
 
 const d = (ano, mes, dia) => new Date(ano, mes - 1, dia);
@@ -224,4 +227,27 @@ test('projetarData', async (t) => {
         assert.equal(res.getMonth(), 2);
         assert.equal(res.getDate(), 5);
     });
+});
+
+test('contarRepousosMes: domingos + feriados nacionais (feriado em domingo conta uma vez)', () => {
+    assert.deepEqual(contarRepousosMes(2026, 12), { repousos: 5, diasUteis: 26, diasMes: 31 });
+    assert.deepEqual(contarRepousosMes(2026, 11), { repousos: 7, diasUteis: 23, diasMes: 30 });
+    assert.deepEqual(contarRepousosMes(2026, 4), { repousos: 6, diasUteis: 24, diasMes: 30 }); // Sexta Santa e Tiradentes
+    assert.deepEqual(contarRepousosMes(2026, 2), { repousos: 4, diasUteis: 24, diasMes: 28 }); // Carnaval não entra
+    assert.equal(contarRepousosMes(2023, 11).repousos, 6); // 20/11 ainda não era feriado nacional
+});
+
+test('calcularDsrVariavel arredonda no centavo', () => {
+    assert.equal(calcularDsrVariavel(1260, 5, 26), 242.31);
+    assert.equal(calcularDsrVariavel(102.15, 5, 26), 19.64);
+    assert.equal(calcularDsrVariavel(0, 5, 26), 0);
+});
+
+test('calcularPisoHoraExtra: parte fixa com hora + adicional, comissão só com adicional (Súm. 340 / OJ 397)', () => {
+    const base = { salarioMensal: 2200, hrsMensais: 210, comissao: 1260 };
+    assert.deepEqual(calcularPisoHoraExtra({ ...base, itens: [{ horas: 4, percentual: 55 }] }), { piso: 77.91, referencia: 102.15 });
+    const dois = calcularPisoHoraExtra({ ...base, comissao: 0, itens: [{ horas: 2, percentual: 50 }, { horas: 1, percentual: 100 }] });
+    assert.deepEqual(dois, { piso: 52.38, referencia: 52.38 });
+    assert.equal(calcularPisoHoraExtra({ ...base, hrsMensais: 0, itens: [{ horas: 4, percentual: 55 }] }), null);
+    assert.equal(calcularPisoHoraExtra({ ...base, salarioMensal: 0, itens: [{ horas: 4, percentual: 55 }] }), null);
 });

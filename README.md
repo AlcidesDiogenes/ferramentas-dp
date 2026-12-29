@@ -25,3 +25,16 @@ Este é um projeto de código aberto, focado em agilizar o dia a dia do profissi
 
 ---
 *Desenvolvido com o suporte de Inteligência Artificial.*
+
+## Conferência de folha TOTVS: hora extra e DSR
+
+Na folha mensal (SIGA/GPER106), a conferência acusa erro quando:
+
+- **Hora extra** fica abaixo do piso legal: parte fixa com hora + adicional; comissão só com o adicional, sobre as horas efetivamente trabalhadas (Súmula 340 e OJ 397 da SDI-1 do TST). A mensagem mostra também a fórmula (salário + comissão) ÷ horas mensais.
+- **DSR** sobre comissão ou hora extra fica abaixo de `valor × repousos ÷ dias úteis` (Lei 605/1949, art. 7º; Súmulas 27 e 172 do TST).
+
+Os repousos vêm da competência do PDF (domingos + feriados nacionais; sábado é dia útil). Feriado local, Carnaval ou o segundo repouso semanal (EC 141/2026) entram pelo campo **Dias de repouso no mês**. Confira a CCT: ela pode fixar outro critério.
+
+Limitações: o piso usa só o salário-base (periculosidade, insalubridade e outros adicionais ficam fora, Súmulas 132 e 264 do TST); o DSR usa a proporção do mês inteiro, mesmo com férias, afastamento ou admissão no mês; as horas são lidas como decimais.
+
+Ao abrir um colaborador, as divergências de pagamento aparecem numa tabela (pago, devido e diferença), com o total a complementar e um "Por quê?" em cada linha. Alertas, avos, totais do relatório e base do cadastro ficam em "Para conferir". Os itens corretos vêm recolhidos, e clicar em um deles mostra a explicação. A tela é montada em `js/totvs/conferencia/detalhe-checks.js`, com nomes curtos só na tela, e vale para todos os modelos. Roteiro visual: abrir um colaborador nos temas claro e escuro e em tela estreita.

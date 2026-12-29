@@ -110,7 +110,7 @@
         .conf-row-clicavel:hover {
             background-color: var(--cor-hover-item, #f1f5f9);
         }
-        .conf-detalhe-row td {
+        .conf-detalhe-row > td {
             background: var(--cor-card-subtle-bg, #f8fafc);
             padding: 14px 16px;
             border-bottom: 1px solid var(--cor-borda, #e2e8f0);
@@ -118,24 +118,67 @@
             word-break: break-word;
             overflow-wrap: anywhere;
         }
-        .conf-checks-list {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-            gap: 10px;
-            width: 100%;
+        /* O detalhe acompanha a largura visível, mesmo com a tabela de fora rolando. */
+        #conf-resultados .table-responsive { container-type: inline-size; }
+        .conf-div {
+            position: sticky;
+            left: 16px;
             box-sizing: border-box;
-        }
-        .conf-check-item {
+            width: calc(100cqi - 32px);
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
             background: var(--cor-card-bg, #ffffff);
             border: 1px solid var(--cor-borda, #e2e8f0);
             border-radius: 6px;
-            padding: 10px 12px;
-            font-size: 0.84rem;
+            padding: 8px 12px;
+            font-size: 0.82rem;
             text-align: left;
-            min-width: 0;
-            white-space: normal;
-            overflow-wrap: anywhere;
-            line-height: 1.4;
+        }
+        .conf-div-tabela { width: 100%; border-collapse: collapse; table-layout: fixed; }
+        .conf-div-tabela th, .conf-div-tabela td {
+            padding: 8px; border: 0; border-bottom: 1px solid var(--cor-borda, #e2e8f0);
+            background: transparent; text-align: left; vertical-align: top;
+            text-transform: none; letter-spacing: 0; white-space: normal; overflow-wrap: break-word;
+            font-size: inherit; color: var(--cor-texto-principal, #1e293b); font-weight: 400;
+        }
+        .conf-div-tabela thead th { color: var(--cor-texto-secundario, #64748b); font-weight: 500; }
+        .conf-div-tabela tbody th, .conf-div-tabela tfoot th { font-weight: 600; }
+        .conf-div-tabela thead th.conf-div-num { width: 92px; }
+        .conf-div-tabela thead th.conf-div-num:last-child { width: 136px; }
+        .conf-div-tabela .conf-div-num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; overflow-wrap: normal; }
+        .conf-div-tabela .conf-div-dif { color: var(--cor-text-danger, #dc2626); font-weight: 600; }
+        .conf-div-sub, .conf-div small { color: var(--cor-texto-secundario, #64748b); font-size: 0.76rem; font-weight: 400; }
+        .conf-div summary { cursor: pointer; padding: 6px 0; min-height: 24px; }
+        .conf-div summary:focus-visible { outline: 2px solid var(--cor-destaque, #2563eb); outline-offset: 2px; }
+        .conf-porque summary { font-size: 0.76rem; font-weight: 400; color: var(--cor-destaque, #2563eb); }
+        .conf-aviso h4 { margin: 0 0 6px; font-size: 0.76rem; font-weight: 600; color: var(--cor-texto-secundario, #64748b); }
+        .conf-aviso ul, .conf-ok ul { list-style: none; margin: 0; padding: 0; }
+        .conf-aviso li + li { margin-top: 8px; }
+        .conf-aviso p { margin: 2px 0 0; }
+        .conf-div .conf-badge--alerta { color: #92400e; }
+        [data-theme="dark"] .conf-div .conf-badge--alerta { color: #fbbf24; }
+        .conf-ok ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(176px, 1fr)); gap: 8px 16px; padding: 4px 0 6px; }
+        .conf-ok small { display: block; }
+        .conf-ok li .conf-porque summary { font-size: inherit; color: var(--cor-texto-principal, #1e293b); }
+        .conf-oculto, .conf-div-tabela caption.conf-oculto {
+            position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+        }
+        /* Tela estreita: cada divergência vira um bloco, para não quebrar os valores. */
+        @container (max-width: 480px) {
+            .conf-div { padding: 8px; }
+            .conf-div-tabela, .conf-div-tabela tbody, .conf-div-tabela tfoot,
+            .conf-div-tabela tr, .conf-div-tabela tbody th, .conf-div-tabela tfoot th, .conf-div-tabela td { display: block; width: auto; }
+            .conf-div-tabela thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+            .conf-div-tabela tr { padding: 6px 0; border-bottom: 1px solid var(--cor-borda, #e2e8f0); }
+            .conf-div-tabela th, .conf-div-tabela td { padding: 2px 0; border-bottom: 0; }
+            .conf-div-tabela .conf-div-num { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 8px; }
+            .conf-div-tabela td[data-rotulo]::before {
+                content: attr(data-rotulo);
+                content: attr(data-rotulo) / "";
+                color: var(--cor-texto-secundario, #64748b);
+                font-weight: 400;
+            }
         }
         .conf-files-list {
             display: flex;
@@ -273,6 +316,12 @@
                                 Alíquota RAT/SAT % (auto-detectada se vazio)
                             </label>
                             <input type="number" id="input-rat" step="0.01" min="0" max="10" class="form-control" placeholder="Auto (ex: 1.50)">
+                        </div>
+                        <div>
+                            <label for="input-repouso" style="display: block; font-size: 0.8rem; font-weight: 600; margin-bottom: 4px;">
+                                Dias de repouso no mês (domingos + feriados)
+                            </label>
+                            <input type="number" id="input-repouso" step="1" min="0" max="30" class="form-control" placeholder="Auto (calendário da competência)">
                         </div>
                     </div>
 

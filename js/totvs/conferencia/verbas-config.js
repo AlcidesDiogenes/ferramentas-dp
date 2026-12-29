@@ -116,6 +116,36 @@ export const VERBAS_PADRAO = [
         padroes: [/DSR\s*HORISTA/i]
     },
     {
+        id: 'comissao',
+        nome: 'Comissões',
+        tipo: 'provento',
+        codigos: ['050'],
+        padroes: [/^COMISS/i],
+        excluirPadroes: [/D\.?S\.?R/i, /MED/i]
+    },
+    {
+        id: 'dsr_comissao',
+        nome: 'DSR sobre Comissão',
+        tipo: 'provento',
+        codigos: ['054'],
+        padroes: [/D\.?S\.?R\.?.*COMIS/i]
+    },
+    {
+        id: 'hora_extra',
+        nome: 'Hora Extra',
+        tipo: 'provento',
+        codigos: ['181'],
+        padroes: [/^H(ORAS?|RS?)?\.?\s*EXT/i],
+        excluirPadroes: [/D\.?S\.?R/i, /MED/i]
+    },
+    {
+        id: 'dsr_hora_extra',
+        nome: 'DSR sobre Hora Extra',
+        tipo: 'provento',
+        codigos: ['209'],
+        padroes: [/D\.?S\.?R\.?.*(\bH\.?E\b|\bH(ORAS?|RS?)?\.?\s*EXT)/i]
+    },
+    {
         id: 'salario_familia',
         nome: 'Salário Família',
         tipo: 'provento',
